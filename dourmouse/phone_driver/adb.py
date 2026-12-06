@@ -33,7 +33,7 @@ def find_adb() -> str | None:
         (p for p in ("/opt/homebrew/bin/adb", "/usr/local/bin/adb") if os.path.exists(p)), None)
 
 
-def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, runner: Runner = subprocess.run, _retry: bool = True) -> str:
+def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, runner: Runner = subprocess.run, _retry: int = 3, lenient: bool = False) -> str:
     adb = find_adb()
     if adb is None:
         raise AppDriverError("unavailable", "adb is not installed on this Mac (brew install android-platform-tools).")
@@ -45,11 +45,14 @@ def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, r
     except OSError as exc:
         raise AppDriverError("unavailable", f"could not run adb: {exc}") from exc
     out = proc.stdout or ""
+    if proc.returncode != 0 and lenient and out.strip():
+        return out  # dumpsys sometimes exits non-zero while still printing what was asked for
     if proc.returncode != 0:
         err = (proc.stderr or out).strip().splitlines()[-1:] or ["adb failed"]
-        if _retry and any(w in err[0] for w in ("no devices", "daemon", "offline", "closed")):
-            time.sleep(2.0)  # adb restarting its server (a client and server of different versions do this) drops one call
-            return run(args, serial=serial, timeout=timeout, runner=runner, _retry=False)
+        if _retry > 1 and any(w in err[0] for w in ("no devices", "daemon", "offline", "closed", "adb failed", "device not found")):
+            # another program on this Mac restarts adb with a different version every few seconds, which drops a call
+            time.sleep(1.5)
+            return run(args, serial=serial, timeout=timeout, runner=runner, _retry=_retry - 1, lenient=lenient)
         raise AppDriverError("failed", f"adb: {err[0][:200]}")
     return out
 
@@ -118,13 +121,13 @@ def check_package(package: str) -> str:
 
 
 def screen_on(serial: str, runner: Runner = subprocess.run) -> bool:
-    out = run(["shell", "dumpsys", "power"], serial=serial, runner=runner)
+    out = run(["shell", "dumpsys", "power"], serial=serial, runner=runner, lenient=True)
     return "mWakefulness=Awake" in out
 
 
 def foreground_package(serial: str, runner: Runner = subprocess.run) -> str:
     """The package that has focus now ('' when none is readable, e.g. the screen is off)."""
-    out = run(["shell", "dumpsys", "window"], serial=serial, runner=runner)
+    out = run(["shell", "dumpsys", "window"], serial=serial, runner=runner, lenient=True)
     for key in ("mCurrentFocus", "mFocusedApp"):
         for line in out.splitlines():
             if key in line:
