@@ -398,3 +398,26 @@ class TestDeletedDownloadIsNotListedB010:
             monitoring={"unknowns": []}, lockdown={"active": False, "apps": [], "sites": []},
         )
         assert [d["name"] for d in out["downloads"]] == ["kept.pdf.exe"]
+
+
+class TestTransientCauseIsNotMaskedByFallbackModelB020:
+    def test_a_dead_fallback_model_does_not_hide_a_network_drop(self):
+        from dourmouse import dispatch
+
+        class _Cfg:
+            max_retries = 0
+            retry_backoff = 0.0
+            fallback_model = "no-such-model"
+
+        class _Completions:
+            def create(self, **kw):
+                if kw["model"] == "no-such-model":
+                    raise RuntimeError("HTTP Error 404: Not Found")
+                raise ConnectionRefusedError("Connection refused")
+
+        class _Client:
+            class chat:  # noqa: N801
+                completions = _Completions()
+
+        with pytest.raises(ConnectionRefusedError):
+            dispatch._call_with_retry_inner_impl(_Client(), model="main", messages=[], tools=[], config=_Cfg())

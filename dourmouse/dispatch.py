@@ -1127,14 +1127,21 @@ def _call_with_retry_inner_impl(
         if call_log is not None:
             call_log.append({"model": fallback, "attempt": "fallback"})
         _record_openai_egress(client, fallback, messages)
-        return client.chat.completions.create(
-            model=fallback,
-            messages=messages,
-            tools=tools,
-            tool_choice="auto",
-            extra_body=extra_body,
-            max_tokens=_default_max_tokens(),
-        )
+        try:
+            return client.chat.completions.create(
+                model=fallback,
+                messages=messages,
+                tools=tools,
+                tool_choice="auto",
+                extra_body=extra_body,
+                max_tokens=_default_max_tokens(),
+            )
+        except Exception as exc:  # noqa: BLE001 - B-020: report the real cause, not the fallback's own error
+            # A network drop must stay a network drop: a missing fallback model (404) raised here used to replace
+            # it, and the goal runtime then treated the step as a permanent failure instead of retrying it.
+            if last_exc is not None and _is_transient_error(last_exc):
+                raise last_exc from exc
+            raise
     assert last_exc is not None
     raise last_exc
 
