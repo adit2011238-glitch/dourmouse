@@ -12,6 +12,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from typing import Any
@@ -51,6 +52,15 @@ def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, r
 
 
 def devices(runner: Runner = subprocess.run) -> list[dict[str, str]]:
+    found = _devices_once(runner)
+    if not found:
+        # a client and server of different adb versions restart the server and the first answer can be empty
+        time.sleep(1.5)
+        found = _devices_once(runner)
+    return found
+
+
+def _devices_once(runner: Runner) -> list[dict[str, str]]:
     out = run(["devices", "-l"], runner=runner)
     found = []
     for line in out.splitlines()[1:]:
