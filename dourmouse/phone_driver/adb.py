@@ -51,6 +51,23 @@ def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, r
     return out
 
 
+def screenshot_png(serial: str, runner: Runner = subprocess.run) -> bytes:
+    """One PNG of the phone screen. ``screencap`` can come back truncated while adb restarts, so the PNG end marker is checked."""
+    adb = find_adb()
+    if adb is None:
+        raise AppDriverError("unavailable", "adb is not installed on this Mac (brew install android-platform-tools).")
+    for _ in range(3):
+        try:
+            proc = runner([adb, "-s", serial, "exec-out", "screencap", "-p"], capture_output=True, timeout=TIMEOUT, check=False)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            raise AppDriverError("failed", f"the screenshot failed: {exc}") from exc
+        data = proc.stdout or b""
+        if data.startswith(b"\x89PNG\r\n\x1a\n") and data[-8:-4] == b"IEND":
+            return data
+        time.sleep(1.0)
+    raise AppDriverError("failed", "the phone returned no usable screenshot")
+
+
 def devices(runner: Runner = subprocess.run) -> list[dict[str, str]]:
     found = _devices_once(runner)
     if not found:

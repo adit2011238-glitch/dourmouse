@@ -107,7 +107,7 @@ _T2_TOOLS: dict[str, str] = {
     "browser_back": "screen", "browser_media": "screen",
     "app_driver_snapshot": "screen", "app_driver_click": "screen", "app_driver_type": "screen",
     "app_driver_press_key": "screen", "app_driver_scroll": "screen",
-    "phone_driver_snapshot": "screen", "phone_driver_open": "screen", "phone_driver_tap": "screen",
+    "phone_driver_snapshot": "screen", "phone_driver_look": "screen", "phone_driver_open": "screen", "phone_driver_tap": "screen",
     "phone_driver_type": "screen", "phone_driver_swipe": "screen", "phone_driver_key": "screen",
     "clipboard_get": "screen", "security_browser_history": "screen",
     # Names of downloaded files, devices on the network and open ports (R5-16).

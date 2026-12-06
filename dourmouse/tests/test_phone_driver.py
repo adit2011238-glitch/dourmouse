@@ -240,3 +240,50 @@ def test_parse_ui_survives_junk_and_caps_size():
     assert code_of(adb.parse_ui, "garbage") == "failed"
     many = tree(*(node(i, "android.view.View") for i in range(adb.MAX_ELEMENTS + 50)))
     assert len(adb.parse_ui(many)) == adb.MAX_ELEMENTS
+
+
+# ---- look (screenshot described in words) ------------------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20 + b"IEND" + b"\0" * 4
+
+
+class PhoneWithShots(Phone):
+    def __call__(self, cmd, **kw):
+        if "screencap" in cmd:
+            self.calls.append(["exec-out", "screencap"])
+            return types.SimpleNamespace(stdout=PNG, stderr=b"", returncode=0)
+        return super().__call__(cmd, **kw)
+
+
+def test_look_describes_an_allowed_screen_and_scrubs_the_answer():
+    policy.allow(CHROME)
+    seen = {}
+
+    def describe(data, q):
+        seen["png"], seen["q"] = data, q
+        return "Chrome home. Key sk-ant-api03-" + "a" * 40
+
+    out = driver.look("what is showing?", runner=PhoneWithShots(), describe_fn=describe)
+    assert seen["png"] == PNG and seen["q"] == "what is showing?"
+    assert "sk-ant-api03" not in out and "Chrome home" in out
+
+
+def test_look_follows_the_same_gate_as_a_snapshot():
+    assert code_of(driver.look, runner=PhoneWithShots(), describe_fn=lambda d, q: "x") == "not_allowed"
+    policy.allow(CHROME)
+    assert code_of(driver.look, runner=PhoneWithShots(front="com.android.settings"), describe_fn=lambda d, q: "x") == "denied"
+    assert code_of(driver.look, runner=PhoneWithShots(awake=False), describe_fn=lambda d, q: "x") == "not_running"
+    safety.engage_kill("t", by="t")
+    assert code_of(driver.look, runner=PhoneWithShots(), describe_fn=lambda d, q: "x") == "killed"
+
+
+def test_truncated_screenshot_is_refused(monkeypatch):
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+
+    class Bad(PhoneWithShots):
+        def __call__(self, cmd, **kw):
+            if "screencap" in cmd:
+                return types.SimpleNamespace(stdout=b"\x89PNG\r\n\x1a\nhalf", stderr=b"", returncode=0)
+            return super().__call__(cmd, **kw)
+
+    assert code_of(adb.screenshot_png, "SER1", Bad()) == "failed"

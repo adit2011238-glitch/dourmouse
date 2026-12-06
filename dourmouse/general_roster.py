@@ -3951,7 +3951,13 @@ def build_general_registry() -> DispatchRegistry:
             "General",
             "Drives the owner's spare Android phone over USB: reads the controls on screen (snapshot), then opens "
             "an app, taps, types, swipes or presses back/home by element id. Only for apps on the owner's phone "
-            "allow list; every act needs confirmation and the stop switch halts it at once.",
+            "allow list; every act needs confirmation and the stop switch halts it at once. Work in a loop: "
+            "phone_driver_status (is it ready, is the screen on; if off ask to wake it), then phone_driver_snapshot "
+            "(or phone_driver_look when the snapshot is empty), then ONE act, then a new snapshot or look to verify "
+            "the screen changed as intended. If it did not, retry once a different way (another element, scroll, "
+            "back) and then stop and tell the owner what is on screen. Never retry a refused act, never type "
+            "passwords or codes, never try to reach a denied app, and stop if the screen shows a login or payment "
+            "page the owner did not ask for.",
             build_phone_driver_tools(),
         )
     )

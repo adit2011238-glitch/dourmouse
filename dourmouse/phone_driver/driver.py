@@ -70,6 +70,30 @@ def snapshot(*, actor: str = "model", runner: Runner = subprocess.run) -> dict[s
     return {"snapshot_id": snap_id, "package": package, "elements": elements, "count": len(elements)}
 
 
+def look(question: str = "", *, actor: str = "model", runner: Runner = subprocess.run, describe_fn=None) -> str:
+    """Describe the phone screen in words from a screenshot, for what the control tree cannot show (images, canvas,
+    web views). Same gate as a snapshot: an allowed app in front, screen on. The image goes to the Claude CLI with
+    tools off (``phone.eyes``) and is not stored."""
+    serial = _ready(runner)
+    if not adb.screen_on(serial, runner):
+        raise AppDriverError("not_running", "the phone screen is off. Waking it is an act that asks the owner (phone_driver_key wake).")
+    package = _front(serial, runner)
+    png = adb.screenshot_png(serial, runner)
+    if adb.foreground_package(serial, runner) != package:
+        raise AppDriverError("not_frontmost", "the app in front changed while the screenshot was taken; try again.")
+    if describe_fn is None:
+        from dourmouse.phone import eyes
+
+        def describe_fn(data: bytes, q: str) -> str:
+            try:
+                return eyes.look(data, q or "Describe what is on this phone screen: the app, the main controls and any text. Three sentences at most.")
+            except eyes.EyesError as exc:
+                raise AppDriverError("failed", str(exc)) from exc
+    answer = safety.scrub(describe_fn(png, question)) or ""
+    safety.audit("executed", "phone.look", {"package": package}, actor)
+    return answer
+
+
 def _sig(el: dict[str, Any]) -> tuple:
     return (el["role"], el["resource"], el["title"], el["description"], el["bounds"])
 

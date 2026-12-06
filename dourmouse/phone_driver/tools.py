@@ -68,6 +68,10 @@ def _snapshot(arguments: dict[str, Any]) -> str:
     return format_snapshot(driver.snapshot(actor=ACTOR))
 
 
+def _look(arguments: dict[str, Any]) -> str:
+    return "SCREEN (described from a screenshot): " + driver.look(str(arguments.get("question") or ""), actor=ACTOR)
+
+
 def _stop(arguments: dict[str, Any]) -> str:
     safety.engage_kill(str(arguments.get("reason") or "stopped by the model"), by=ACTOR)
     return "STOPPED: the kill switch is engaged (Mac and phone driving). Only the owner can resume it."
@@ -78,7 +82,7 @@ def _act(action: str):
         result = driver.act(str(arguments.get("snapshot_id") or ""), str(arguments.get("element_id") or ""), action,
                             text=arguments.get("text"), direction=str(arguments.get("direction") or "down"),
                             dry_run=_dry(arguments), actor=ACTOR)
-        return result["detail"] if result.get("dry_run") else f"DONE: {result['detail']}"
+        return result["detail"] if result.get("dry_run") else f"DONE: {result['detail']}. Take a new snapshot to check it worked."
 
     return run
 
@@ -116,6 +120,12 @@ def build_phone_driver_tools() -> list[Any]:
                          "in front, which the owner must have allowed. Returns a snapshot_id and element ids to act on. "
                          "Always snapshot before acting, and again after anything changes."),
             parameters={"type": "object", "properties": {}}, handler=_guard(_snapshot)),
+        ToolSpec(
+            name="phone_driver_look",
+            description=("Describe the spare phone's screen in words from a screenshot: use it when the snapshot is empty or "
+                         "unclear (pictures, web views, games) or to check that an act worked. Optional question, like "
+                         "'is the Instagram login page showing?'. Same limits as a snapshot: an allowed app in front."),
+            parameters={"type": "object", "properties": {"question": {"type": "string"}}}, handler=_guard(_look)),
         ToolSpec(
             name="phone_driver_stop",
             description="Engage the kill switch: stop all phone and Mac app driving at once. Only the owner can resume it.",
