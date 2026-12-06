@@ -6432,7 +6432,7 @@ What changed. `dispatch._answer_from_fallback` tries the Claude CLI (when signed
 
 Verification. Tests with the client constructors replaced (402 goes to Claude, Claude fails goes to Gemini, all fail raises the original error, Claude mode, event emitted).
 
-Honest limits. Not run live: Gemini quota was exhausted and the Claude route has no confirmation card to check. Gemini is text only, so a tool-using task answered by it cannot act. No cooldown for a backend that keeps failing yet.
+Live: with the front brain on Ollama (HTTP 402) a plain turn was answered by Gemini and the stream named the fallback (EVIDENCE/222_fallback_and_alerts_live.txt). Honest limits. The Claude CLI leg was not run live (it is only used as a fallback in Claude mode, where it is already the front brain). Gemini is text only, so a tool-using task answered by it cannot act. No cooldown for a backend that keeps failing yet.
 
 ### Finding #223 (2026-12-06, medium, fix): Blank browser page area with no reason (B-039)
 
@@ -6450,7 +6450,7 @@ What changed. Settings: a click on a shell button inside `<html data-shell>` is 
 
 Verification. Tests for each. Live: ticker and recent runs shown, no stray card.
 
-Honest limits. B-006, B-013, B-027 and B-010 are tests only, not seen live.
+Live: three plain-reply turns left the attention feed empty (B-006, B-013). Honest limits. B-027 and B-010 are tests only, not seen live.
 
 ### Finding #225 (2026-12-06, medium, fix): CI run 47651887518 failures that were test setup, not product code
 
