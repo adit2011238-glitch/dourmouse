@@ -47,7 +47,7 @@ def test_priv3_sensitive_agents_are_the_work_list_set():
     expected = {
         "mail", "comms", "messenger", "docs", "memory", "companion", "admin_ops", "system", "tasks",
         "scheduling", "compute", "browser", "panel_control", "freebuff", "design_3d", "apps",
-        "app_driver", "markets", "forex", "mt5", "t212",
+        "app_driver", "phone_driver", "markets", "forex", "mt5", "t212",
     }
     assert expected == privacy.SENSITIVE_AGENTS
 

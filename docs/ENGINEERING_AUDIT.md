@@ -6460,6 +6460,8 @@ What changed. Stand-ins take `minutes`; the dispatch test sets `gemini_available
 
 Verification. The affected test files pass locally. A full CI run is the check for the rest.
 
+Follow-up in the same finding. The split map is cached for the process, so the Gemini test also clears `_agent_split_cache`; the sensitive-agent list test now includes `phone_driver`, added with the phone driver.
+
 Honest limits. The browser screen contract failures (raw `fetch` and `window.addEventListener` in the browser screen) and the phone auth stand-ins belong to the work in progress on the daily-use and phone changes, not touched here.
 
 ### Finding #226 (2026-12-06, high, feature): Mobile Dourmouse: per-phone pairing, voice remote and camera eyes (phone plan P0 to P2)

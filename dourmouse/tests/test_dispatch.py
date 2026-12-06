@@ -4596,6 +4596,7 @@ def test_split_mode_never_hands_a_tool_using_agent_to_the_toolless_gemini_client
     monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
     # Gemini routing needs a configured Gemini; a runner has none, so say it is there.
     monkeypatch.setattr("dourmouse.model_delegation.gemini_available", lambda: True)
+    monkeypatch.setattr(dispatch_module, "_agent_split_cache", None)  # built earlier without Gemini
     gemini_agents = [s.name for s in build_general_registry().all_subagents()
                      if dispatch_module._agent_split_backend(s.name) == "gemini"]
     assert gemini_agents, "the split no longer classifies any agent as gemini; revisit this test"
