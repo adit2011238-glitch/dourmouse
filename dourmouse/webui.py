@@ -2405,10 +2405,12 @@ class _Handler(BaseHTTPRequestHandler):
         if host in ("127.0.0.1", "::1", "localhost"):
             return True
         # Mobile Dourmouse: a paired phone's own token opens only the routes in phone/access.py.
-        from dourmouse.phone import access as phone_access
+        if (self.headers.get("Authorization", "") or "").startswith("Device "):
+            from dourmouse.phone import access as phone_access
 
-        if phone_access.device_for_request(self.headers, self.command, urllib.parse.urlparse(self.path).path) is not None:
-            return True
+            path = urllib.parse.urlparse(getattr(self, "path", "") or "").path
+            if phone_access.device_for_request(self.headers, getattr(self, "command", "") or "", path) is not None:
+                return True
         auth = self.headers.get("Authorization", "")
         if auth.startswith("Bearer ") and hmac.compare_digest(auth[7:].strip().encode("utf-8", "replace"), token.encode("utf-8")):
             return True
