@@ -119,7 +119,7 @@ _DANGEROUS_COMMAND_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(sudo|doas|pkexec)\b|\bsu\s+-"), "privilege escalation"),
     (re.compile(r"\bgit\s+push\b"), "remote git push (irreversible)"),
     # finding #161: app driving owner controls are not for the shell (allow list, resume, act, kill file)
-    (re.compile(r"/api/os/apps\b|app_driver/(KILL|allowed)", re.I), "app-driving owner controls are not reachable from the shell"),
+    (re.compile(r"/api/os/apps\b|app_driver/(KILL|allowed)|/api/os/phone_driver|phone_driver/allowed|/api/phone/admin", re.I), "app-driving and phone pairing owner controls are not reachable from the shell"),
     # rm as a deletion verb requires a following arg/whitespace — a filename
     # containing "rm" (cat rm.txt, ls /etc/rm-dir) is NOT deletion.
     (re.compile(r"\brm(?=\s|$)"), "file/directory deletion (use delete_path or run_privileged_command)"),

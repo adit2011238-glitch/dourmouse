@@ -1945,6 +1945,7 @@ class TestEndToEndThroughGeneralRoster:
             "study",  # backlog #9: Study tab, sandboxed access to the MYP folder
             "apps",  # backlog: control other running apps in the background
             "app_driver",  # phase F1: owner-allowed Mac app driving (dourmouse/app_driver)
+            "phone_driver",  # owner-allowed Android phone driving over ADB (dourmouse/phone_driver)
             "comms",
             "scheduling",
             "dev_coding",

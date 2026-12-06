@@ -1,0 +1,182 @@
+"""Snapshot and act on the phone. Every act passes, in order: kill switch, ready phone, the app in front is allowed
+(and not denied), the screen tree still matches the snapshot the model reasoned about, the typed text is not a
+secret. Then it is audited. Same shape as ``app_driver.driver`` on the Mac."""
+
+from __future__ import annotations
+
+import itertools
+import subprocess
+import threading
+import time
+from typing import Any
+
+from dourmouse.app_driver import safety
+from dourmouse.app_driver.errors import AppDriverError
+
+from . import adb, policy
+
+SNAPSHOT_TTL = 60.0
+KEYS = {"back": "KEYCODE_BACK", "home": "KEYCODE_HOME", "enter": "KEYCODE_ENTER", "wake": "KEYCODE_WAKEUP",
+        "recent": "KEYCODE_APP_SWITCH", "delete": "KEYCODE_DEL", "tab": "KEYCODE_TAB", "search": "KEYCODE_SEARCH"}
+#: "home" and "recent" leave the app that was checked, so they are allowed only with an allowed app in front.
+
+_lock = threading.RLock()
+_snapshots: dict[str, dict[str, Any]] = {}
+_counter = itertools.count(1)
+Runner = Any
+
+
+def _ready(runner: Runner) -> str:
+    safety.require_not_killed()
+    return adb.pick_device(runner)
+
+
+def status(runner: Runner = subprocess.run) -> dict[str, Any]:
+    info: dict[str, Any] = {"adb": adb.find_adb() is not None, "kill": safety.kill_info(), "allowed": policy.list_allowed()}
+    try:
+        serial = adb.pick_device(runner)
+        info.update(ready=True, serial=serial, screen_on=adb.screen_on(serial, runner), foreground=adb.foreground_package(serial, runner))
+    except AppDriverError as exc:
+        info.update(ready=False, problem=str(exc))
+    return info
+
+
+def _front(serial: str, runner: Runner) -> str:
+    package = adb.foreground_package(serial, runner)
+    policy.check_drivable(package)
+    return package
+
+
+def snapshot(*, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
+    serial = _ready(runner)
+    if not adb.screen_on(serial, runner):
+        raise AppDriverError("not_running", "the phone screen is off. Waking it is an act that asks the owner (phone_driver_key wake).")
+    package = _front(serial, runner)
+    elements = adb.dump_ui(serial, runner)
+    for el in elements:
+        el["title"] = safety.scrub(el["title"]) or ""
+        el["description"] = safety.scrub(el["description"]) or ""
+    # the tree can hold a window of another package (a permission dialog): refuse to hand it over as this app's
+    foreign = sorted({e["package"] for e in elements if e["package"] and e["package"] != package})
+    for other in foreign:
+        if (policy.deny_reason(other) or not policy.is_allowed(other)) and other != "android":
+            raise AppDriverError("denied", f"a window from {other} is on screen over {package}; it is not allowed, so nothing is read.")
+    snap_id = f"p{next(_counter)}"
+    with _lock:
+        for k in [k for k, v in _snapshots.items() if time.time() - v["at"] > SNAPSHOT_TTL]:
+            del _snapshots[k]
+        _snapshots[snap_id] = {"at": time.time(), "serial": serial, "package": package, "elements": {e["id"]: e for e in elements}}
+    safety.audit("executed", "phone.snapshot", {"package": package}, actor)
+    return {"snapshot_id": snap_id, "package": package, "elements": elements, "count": len(elements)}
+
+
+def _sig(el: dict[str, Any]) -> tuple:
+    return (el["role"], el["resource"], el["title"], el["description"], el["bounds"])
+
+
+def _resolve(snapshot_id: str, element_id: str, serial: str, runner: Runner) -> tuple[dict[str, Any], dict[str, Any]]:
+    with _lock:
+        snap = _snapshots.get(snapshot_id)
+    if snap is None or time.time() - snap["at"] > SNAPSHOT_TTL:
+        raise AppDriverError("stale", "that snapshot is too old or unknown: take a new phone_driver_snapshot.")
+    if snap["serial"] != serial:
+        raise AppDriverError("stale", "the connected phone changed since that snapshot; take a new one.")
+    package = _front(serial, runner)
+    if package != snap["package"]:
+        raise AppDriverError("not_frontmost", f"{package} is in front now, not {snap['package']}: take a new snapshot.")
+    old = snap["elements"].get(str(element_id))
+    if old is None:
+        raise AppDriverError("invalid", f"no element {element_id!r} in that snapshot")
+    fresh = adb.dump_ui(serial, runner)
+    match = next((e for e in fresh if _sig(e) == _sig(old)), None)
+    if match is None:
+        raise AppDriverError("tree_changed", "the screen changed since the snapshot (that control moved or went): take a new snapshot.")
+    return snap, match
+
+
+def describe(snapshot_id: str, element_id: str) -> str:
+    with _lock:
+        snap = _snapshots.get(snapshot_id)
+    el = snap["elements"].get(str(element_id)) if snap else None
+    if not el:
+        return f"element {element_id} of {snapshot_id} (unknown or expired)"
+    label = el["title"] or el["description"] or el["resource"] or el["role"]
+    return f"{label[:60]!r} ({el['role']}) in {snap['package']} on the phone"
+
+
+def act(snapshot_id: str, element_id: str, action: str, *, text: str | None = None, direction: str = "down",
+        dry_run: bool = False, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
+    if action not in ("tap", "type", "swipe"):
+        raise AppDriverError("invalid", f"unknown action {action!r}")
+    serial = _ready(runner)
+    snap, el = _resolve(snapshot_id, element_id, serial, runner)
+    if action == "type":
+        if text is None or text == "":
+            raise AppDriverError("invalid", "text is required")
+        safety.check_typed_text(text, {"secure": el["secure"], "title": el["title"], "description": el["description"],
+                                       "placeholder": el["resource"]})
+        if not el["editable"]:
+            raise AppDriverError("invalid", "that element is not a text field")
+    detail = {"tap": f"tap {describe(snapshot_id, element_id)}", "type": f"type into {describe(snapshot_id, element_id)}",
+              "swipe": f"swipe {direction} on {describe(snapshot_id, element_id)}"}[action]
+    if dry_run:
+        return {"dry_run": True, "detail": f"DRY RUN, nothing done: would {detail}"}
+    safety.require_not_killed()
+    safety.begin_action(f"phone:{snap['package']}", action)
+    try:
+        x, y = el["center"]
+        if action == "tap":
+            adb.tap(serial, x, y, runner)
+        elif action == "type":
+            adb.tap(serial, x, y, runner)
+            time.sleep(0.3)
+            adb.input_text(serial, text or "", runner)
+        else:
+            x1, y1, x2, y2 = el["bounds"]
+            w, h = max(1, x2 - x1), max(1, y2 - y1)
+            moves = {"down": (x, y1 + int(h * .75), x, y1 + int(h * .25)), "up": (x, y1 + int(h * .25), x, y1 + int(h * .75)),
+                     "left": (x1 + int(w * .25), y, x1 + int(w * .75), y), "right": (x1 + int(w * .75), y, x1 + int(w * .25), y)}
+            if direction not in moves:
+                raise AppDriverError("invalid", "direction is up, down, left or right")
+            adb.swipe(serial, *moves[direction], runner=runner)
+    finally:
+        safety.end_action()
+    safety.audit("executed", f"phone.{action}", {"package": snap["package"], "element": str(element_id)}, actor)
+    return {"dry_run": False, "detail": detail}
+
+
+def press_key(key: str, *, dry_run: bool = False, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
+    name = KEYS.get((key or "").strip().lower())
+    if name is None:
+        raise AppDriverError("invalid", f"key is one of: {', '.join(sorted(KEYS))}")
+    serial = _ready(runner)
+    if name != "KEYCODE_WAKEUP":
+        _front(serial, runner)
+    elif adb.screen_on(serial, runner):
+        return {"dry_run": dry_run, "detail": "the phone screen is already on"}
+    if dry_run:
+        return {"dry_run": True, "detail": f"DRY RUN, nothing done: would press {key} on the phone"}
+    safety.begin_action("phone", f"key {key}")
+    try:
+        adb.keyevent(serial, name, runner)
+    finally:
+        safety.end_action()
+    safety.audit("executed", "phone.key", {"key": key}, actor)
+    return {"dry_run": False, "detail": f"pressed {key} on the phone"}
+
+
+def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
+    package = adb.check_package(package)
+    policy.check_drivable(package)  # denied or not allowed: refused before the phone is touched
+    serial = _ready(runner)
+    if dry_run:
+        return {"dry_run": True, "detail": f"DRY RUN, nothing done: would open {package} on the phone"}
+    if not adb.screen_on(serial, runner):
+        raise AppDriverError("not_running", "the phone screen is off; wake it first (phone_driver_key wake).")
+    safety.begin_action(f"phone:{package}", "open")
+    try:
+        adb.launch(serial, package, runner)
+    finally:
+        safety.end_action()
+    safety.audit("executed", "phone.open", {"package": package}, actor)
+    return {"dry_run": False, "detail": f"opened {package} on the phone"}

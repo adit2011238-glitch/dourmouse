@@ -326,6 +326,7 @@ class TestRosterShape:
             "study",  # backlog #9: Study tab, sandboxed access to the MYP folder
             "apps",  # backlog: control other running apps in the background
             "app_driver",  # phase F1: owner-allowed Mac app driving
+            "phone_driver",  # owner-allowed Android phone driving over ADB
             "comms",
             "scheduling",
             "dev_coding",
@@ -518,6 +519,11 @@ class TestRosterShape:
             "app_driver_type",
             "app_driver_press_key",
             "app_driver_scroll",
+            "phone_driver_open",
+            "phone_driver_tap",
+            "phone_driver_type",
+            "phone_driver_swipe",
+            "phone_driver_key",
             "quit_app",
             "send_app_keystrokes",
             "press_app_key",

@@ -16,6 +16,7 @@ State lives in ``<workspace>/phone_devices.json`` (mode 600) and ``phone_audit.l
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -172,10 +173,8 @@ def authenticate(token: str) -> dict[str, Any] | None:
             for d in devices:
                 if d.get("id") == found["id"]:
                     d["last_seen"] = time.time()
-            try:
+            with contextlib.suppress(OSError):
                 _save(devices)
-            except OSError:
-                pass
     return _public(found)
 
 

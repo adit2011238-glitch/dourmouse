@@ -3943,6 +3943,19 @@ def build_general_registry() -> DispatchRegistry:
         )
     )
 
+    from dourmouse.phone_driver.tools import build_phone_driver_tools
+
+    registry.register_subagent(
+        _subagent(
+            "phone_driver",
+            "General",
+            "Drives the owner's spare Android phone over USB: reads the controls on screen (snapshot), then opens "
+            "an app, taps, types, swipes or presses back/home by element id. Only for apps on the owner's phone "
+            "allow list; every act needs confirmation and the stop switch halts it at once.",
+            build_phone_driver_tools(),
+        )
+    )
+
     registry.register_subagent(
         _subagent(
             "comms",

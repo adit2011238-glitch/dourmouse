@@ -3235,7 +3235,7 @@ OUTBOUND_TOOLS: frozenset[str] = frozenset({
 #: send as the owner's own words (W1R-6).
 UNTRUSTED_CONTENT_AGENTS: frozenset[str] = frozenset({
     "browser", "mail", "google_workspace", "docs", "research_info", "rnd", "news", "evidence_pipeline",
-    "worldmonitor", "system", "study", "app_driver", "freebuff",
+    "worldmonitor", "system", "study", "app_driver", "phone_driver", "freebuff",
 })
 
 #: Agents that only read, look things up or compute: asking one of them never

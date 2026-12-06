@@ -184,6 +184,7 @@ OWNER_ONLY_POST_PREFIXES: tuple[str, ...] = (
     "/api/os/memory/",    # edits and deletes what Dourmouse knows about the owner (plan 2.4)
     "/api/setup/",        # writes the config file and restarts the server
     "/api/phone/admin/",  # pairs, lists and revokes phones
+    "/api/os/phone_driver/",  # allows and removes the phone apps the model may drive
 )
 
 _OWNER_SECRET_MIN = 32

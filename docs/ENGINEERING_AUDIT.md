@@ -6403,3 +6403,81 @@ Verification. Real server on a spare port with an empty workspace, headless Chro
 Honest limits. The traffic-light space inside Electron was not re-checked in the packaged app (the sidebar button stays at the right of the top strip). Recents shows project threads only: quick asks from Home are throwaway by design and are not listed. Projects, Office, Research and Security keep their own wide content layouts; only Home was narrowed to the chat column. The Recents list reads up to six projects per refresh.
 
 Addendum to #217: `test_console_copy_button_copies_only_the_code` failed on a timing race (the Copy button appears with the first rendered chunk and the test clicked before the block was complete, copying `echo o`). The test now waits for the full block. Local full suite after #217 and #218: 1 failed (that test), 10921 passed, 12 skipped, 1 xpassed; the test then passed 4 of 4 reruns.
+
+### Finding #220 (2026-12-06, high, fix): Approval cards on Home answered "no active chat" (B-024, B-038) and the goal verifier saw cut-off output (B-040)
+
+What was wrong. The Home ask box runs on its own `quick:<id>` tab, but `ui/assets/os/core/approvals.js` posted `/api/confirm` with the tab of whatever screen was in front, so the server found no pending request on that tab and answered "no active chat". Separately, `dourmouse/goal_runtime.py` handed the verifier a tool trace cut to a short tail, so a long news result looked empty and the goal was marked not done.
+
+What changed. `core/chat.js` passes the tab id the request opened with into `approvals.add`, the entry stores it, and `confirm` posts that tab. The verifier now gets up to 6000 characters per tool result and 24000 in total (`_evidence_text`, `_evidence_block`), and says when it cut something.
+
+Verification. `test_daily_use_fixes.py` (approval tab on add and confirm, evidence size and marker). Live: a Home ask raised a memory approval card, Allow returned POST 200 and the turn continued (screenshot in EVIDENCE).
+
+Honest limits. B-040 is covered by tests only, not run through a live goal. Gemini and Ollama were unavailable during live checks, so the card was raised with a local stand-in model server.
+
+### Finding #221 (2026-12-06, high, fix): One network error failed a goal step for good (B-020, B-035)
+
+What was wrong. `_handle_task_failure` counted a dropped connection like any other failure and stopped after three tries a few seconds apart, so a short outage killed the goal.
+
+What changed. `is_transient_failure` recognises offline, timeout, 5xx, rate limit and reset errors (`net_errors.classify` now also reads connection refused, reset, aborted, remote closed and broken pipe as offline). Those get three extra attempts waiting 20, 60, 180 and 300 seconds, with the wait shown as retrying and skipped by the scheduler until it is due. Other failures keep the old limit.
+
+Verification. Unit tests for classification, the extra attempts, the waits and the unchanged limit for real failures.
+
+Honest limits. Tests only, no live outage was staged. The waits are fixed, not adaptive.
+
+### Finding #222 (2026-12-06, high, fix): No fallback when the main model backend refused (B-001, B-015)
+
+What was wrong. When Ollama answered 402 (or was down) the turn failed, even with the Claude CLI and Gemini available.
+
+What changed. `dispatch._answer_from_fallback` tries the Claude CLI (when signed in), then Gemini, after a non-transient backend failure and before the legacy fallback model; Claude mode is respected through `_orchestrator_backend_mode`, a "brain" event tells the owner which backend answered, and the fallback is off in tests. A fallback reply that claims finished work with no tool run no longer raises the incomplete-plan caveat (B-006, B-013).
+
+Verification. Tests with the client constructors replaced (402 goes to Claude, Claude fails goes to Gemini, all fail raises the original error, Claude mode, event emitted).
+
+Honest limits. Not run live: Gemini quota was exhausted and the Claude route has no confirmation card to check. Gemini is text only, so a tool-using task answered by it cannot act. No cooldown for a backend that keeps failing yet.
+
+### Finding #223 (2026-12-06, medium, fix): Blank browser page area with no reason (B-039)
+
+What was wrong. In a window that blocks sandboxed frames the Browser screen showed a white area and no explanation.
+
+What changed. Every proxied page ends with a one-line script that requests a pixel from `/api/browser-pane/ping?url=` (`browser_pane.add_load_ping`); the server broadcasts a `browser_proxy_loaded` event and the screen hears it through `ctx.events` for its own address. If it does not arrive in 4 seconds it asks `POST /api/os/browser/proxy-note` (same fetch as the proxy, now returning a `reason`) and shows the reason, or says the window did not draw the page and points to Open externally. The iframe sandbox is unchanged.
+
+Verification. Tests for the ping, the route and the screen source. Live in the pane: the note appears for a page the window blocks.
+
+Honest limits. This explains the blank area, it does not draw the page in a window that blocks it.
+
+### Finding #224 (2026-12-06, medium, fix): Stray native-shell card, false "Needs you" alerts, missing Office activity, deleted download still listed (B-036, B-006, B-013, B-014, B-027, B-010)
+
+What changed. Settings: a click on a shell button inside `<html data-shell>` is handled by the button, not a broader handler, so the "Set the native shell to os?" card no longer appears (B-036). Office and Command Center show jobs per lane with their label, a Recent runs list (`office_logger.recent_runs`) and a ticker built from it (B-014, B-027). The security report lists a download only while its file exists (B-010).
+
+Verification. Tests for each. Live: ticker and recent runs shown, no stray card.
+
+Honest limits. B-006, B-013, B-027 and B-010 are tests only, not seen live.
+
+### Finding #225 (2026-12-06, medium, fix): CI run 47651887518 failures that were test setup, not product code
+
+What was wrong. The Ubuntu run of `35d159c` failed on tests that assumed this machine: three app-allow tests had stand-ins without the new `minutes` argument, the split-routing test needed a configured Gemini, the phone eyes tests needed the Claude CLI installed and the eyes call used a literal `/tmp` (new S108 ratchet regression), the planner test's final answer made no claim of finished work so the intended no-caveat path ran, and four wake word classes opened real audio.
+
+What changed. Stand-ins take `minutes`; the dispatch test sets `gemini_available`; the eyes tests supply a CLI path and `eyes.look` uses `tempfile.gettempdir()`; the planner test answers "All done, the email is sent." so the caveat is still exercised; the wake word classes that open a stream are skipped without an audio device.
+
+Verification. The affected test files pass locally. A full CI run is the check for the rest.
+
+Honest limits. The browser screen contract failures (raw `fetch` and `window.addEventListener` in the browser screen) and the phone auth stand-ins belong to the work in progress on the daily-use and phone changes, not touched here.
+
+### Finding #226 (2026-12-06, high, feature): Mobile Dourmouse: per-phone pairing, voice remote and camera eyes (phone plan P0 to P2)
+
+What was missing. The owner has a spare Android phone (OnePlus 6T) and asked for a mobile Dourmouse: talk to it by voice and have it look at things. The only phone link was `mobile_link.py`, one shared access token that opens every route.
+
+What changed. `dourmouse/phone/pairing.py`: a 9 digit one-time code (5 minutes, single use, kept as a hash in `phone_codes.json`), traded for one token per phone (stored as SHA-256 only, `phone_devices.json`, mode 600), five wrong codes cancel all codes and lock pairing for a minute, 8 phones at most, revoke one or all, audit log `phone_audit.log` with no tokens or codes in it. `dourmouse/phone/access.py`: a paired phone's `Authorization: Device <token>` opens exactly nine routes (chat, confirm, speech both ways, the Today board, `phone/me`, `phone/look`, `phone/unpair`); every other route stays closed to it. `webui.py`: a pre-auth `/phone` page and `/api/phone/pair/finish`, one line in `_authorized` and one in `_os_api`, `phone.html` kept out of the Spotify widget injection. `request_guard.py`: `/api/phone/admin/` is owner-only. `os_api/phone.py`: pair start, device list, revoke, revoke all, pair finish, me, unpair, look. `dourmouse/phone/eyes.py`: a photo plus a question go to the Claude CLI as an image block with every tool turned off, settings sources limited to project from `/tmp` so the owner's own hooks do not shape spoken replies; nothing is stored; format and size checked from the bytes. `ui/phone.html`: pair screen, tap to talk (phone records, Mac transcribes, existing chat route answers, reply spoken by the Mac or by the phone's own voice), approval cards with Approve and Deny (a second tap for anything above low risk), Needs you list, camera button and "what is this?" by voice, screen kept awake. `python -m dourmouse.phone pair|list|revoke|revoke-all` for the Mac side until the Settings screen has a pairing sheet. The page needs no Google services, so it works on a de-Googled ROM.
+
+Verification. `test_phone_mobile.py`, 14 tests (code single use and expiry, lockout, hashed storage and file mode, device limit, revoke, no secrets in the audit log, the allow list including a revoked token and settings routes, the real `_authorized` gate from a LAN address, eyes with a fake runner, pairing, me, look and unpair through a real server). By hand: real server on a spare port, `/phone` opened in the browser pane at phone size, paired with a real code, a real JPEG sent to `/api/phone/look` came back described in about four seconds, settings route refused. An earlier version of the gate hook broke three auth tests with stand-in handlers; fixed in 55767fc.
+
+Honest limits. Chrome on Android only allows the microphone and camera on secure pages, so over plain Wi-Fi the owner must add the Mac's address to `chrome://flags/#unsafely-treat-insecure-origin-as-secure` once (the page says so); Tailscale HTTPS would remove that and was not chosen. The server still listens on the LAN at all times once `mobile_link` set it up; the access token and per-phone tokens guard it, but there is no "listen only while pairing". No Settings screen sheet for pairing yet. Voice is tap to talk, not always listening. Camera photos go to the cloud model; the page does not warn about that. Push alerts when the page is closed are not built (no Google push). The microphone and speech were not tested on the real phone, only in the desktop browser.
+
+### Finding #227 (2026-12-06, high, feature): Phone app driving over ADB (phone plan P3)
+
+What was missing. The owner wants Dourmouse to use the apps on the phone, with the same rules as Mac app driving.
+
+What changed. New package `dourmouse/phone_driver/`. `adb.py` is the only code that touches the phone (`uiautomator dump`, `input`, `monkey`, `dumpsys`; nothing is installed on the phone; an injectable runner for tests; device picked only when exactly one is ready; unauthorised, offline and absent phones named in plain words). `policy.py`: a hard deny list of packages and name fragments (Settings, system UI, package installers, permission controller, Play Store and other stores, shells and Termux, password managers, authenticators, wallets, banking and vault names), and an owner-only allow list with optional timed grants, default nothing allowed, unreadable file means nothing allowed. `driver.py`: every act passes the kill switch, a ready phone, an allowed app in front, a screen tree that still matches the snapshot, and the Mac driver's typed-text secret check; snapshots refuse when a window of a denied or unlisted package is on screen over an allowed app; password field text is never copied out of the tree; typing is ASCII only and shell-quoted; every act is audited through the same ledger. The kill switch is the Mac driver's own, so one stop ends both. `tools.py`: eight tools, five of which ask the owner each time (open, tap, type, swipe, key); no tool can allow an app or resume. `os_api/phone_driver.py`: owner routes for status, installed packages, allow and disallow, owner-gated. Wired into the roster as the `phone_driver` agent, privacy (screen tier, sensitive agent), untrusted-content agents, the Office floor, and the shell command denylist. Lint ratchet stays under baseline (S314 handled by refusing DOCTYPE and ENTITY before parsing).
+
+Verification. `test_phone_driver.py`, 17 tests with a fake phone (deny and allow lists, timed grants, unreadable file, snapshot refusals, password text never read, stale and changed screens, a tap that opens Settings refused on the next act, typing refusals and quoting, kill switch before any input, keys, open app, every act tool gated, no allow or resume tool). Roster, privacy, office and dispatch tests updated for the new agent (383 pass). Read-only check on the real OnePlus 6T: status, screen state, foreground app and a UI dump parsed; the screen was off, so the snapshot refused honestly.
+
+Honest limits. No act has been run on the real phone: waking the screen and opening an app need the owner's go-ahead, and no app is allowed yet. `adb` over USB only (wireless debugging not set up, and ADB is itself an attack surface: keep USB debugging off when not in use). Apps that block UI dumps (secure windows, some games and Flutter or WebView content) read as empty; no screenshot path yet. A work profile or a second user may hide apps from the tree. `input text` handles plain ASCII only. Accessibility-service driving and the mobile-mcp and DroidRun designs were not adopted; they are alternatives if ADB proves too thin.
