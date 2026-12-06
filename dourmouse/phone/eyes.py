@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import subprocess
+import tempfile
 
 MAX_BYTES = 8 * 1024 * 1024
 TIMEOUT_SECONDS = 90
@@ -75,7 +76,7 @@ def look(data: bytes, question: str = "", *, runner=subprocess.run) -> str:
            "--tools", "", "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
     try:
         proc = runner(cmd, input=json.dumps(message) + "\n", capture_output=True, text=True,
-                      timeout=TIMEOUT_SECONDS, cwd="/tmp", env=_cli_env(cli), check=False)
+                      timeout=TIMEOUT_SECONDS, cwd=tempfile.gettempdir(), env=_cli_env(cli), check=False)
     except subprocess.TimeoutExpired as exc:
         raise EyesError("looking took too long, try again") from exc
     except OSError as exc:

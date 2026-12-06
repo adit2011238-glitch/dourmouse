@@ -249,8 +249,8 @@ class TestPlanEventInTranscript:
         # second response ends the run. Two responses keep the fake honest.
         client = FakeClient(
             [
-                _FakeResponse(_FakeMessage(content="Final answer.")),
-                _FakeResponse(_FakeMessage(content="Final answer.")),
+                _FakeResponse(_FakeMessage(content="Final answer. All done, the email is sent.")),
+                _FakeResponse(_FakeMessage(content="Final answer. All done, the email is sent.")),
             ]
         )
         # v8.11: same fix as above — "research" instead of "search the web"

@@ -120,7 +120,7 @@ def test_allow_by_bundle_id_does_not_adopt_an_unbundled_running_apps_name(monkey
 
     monkeypatch.setattr(app_driver, "running_apps", lambda: [{"name": "Unbundled Helper", "bundle_id": ""}])
     seen = {}
-    monkeypatch.setattr(app_driver, "allow", lambda name, bundle_id, by=None: seen.update(name=name, bundle_id=bundle_id) or {"name": name})
+    monkeypatch.setattr(app_driver, "allow", lambda name, bundle_id, by=None, minutes=None: seen.update(name=name, bundle_id=bundle_id) or {"name": name})
     monkeypatch.setattr(app_driver, "list_allowed", lambda: [])
     from dourmouse.app_driver import safety
 
@@ -139,7 +139,7 @@ def test_allow_by_bundle_id_still_finds_the_running_app_with_that_bundle_id(monk
     monkeypatch.setattr(app_driver, "running_apps", lambda: [
         {"name": "Other", "bundle_id": ""}, {"name": "Foo", "bundle_id": "com.example.Foo"}])
     seen = {}
-    monkeypatch.setattr(app_driver, "allow", lambda name, bundle_id, by=None: seen.update(name=name, bundle_id=bundle_id) or {"name": name})
+    monkeypatch.setattr(app_driver, "allow", lambda name, bundle_id, by=None, minutes=None: seen.update(name=name, bundle_id=bundle_id) or {"name": name})
     monkeypatch.setattr(app_driver, "list_allowed", lambda: [])
     monkeypatch.setattr(safety, "audit", lambda *a, **k: None)
     status, _ = os_api.find("POST", "/api/os/apps/allow")(Request(server=None, body={"bundle_id": "com.example.Foo"}))
@@ -152,7 +152,7 @@ def test_allow_by_name_unchanged(monkeypatch):
 
     monkeypatch.setattr(app_driver, "running_apps", lambda: [{"name": "TextEdit", "bundle_id": "com.apple.TextEdit"}])
     seen = {}
-    monkeypatch.setattr(app_driver, "allow", lambda name, bundle_id, by=None: seen.update(name=name, bundle_id=bundle_id) or {"name": name})
+    monkeypatch.setattr(app_driver, "allow", lambda name, bundle_id, by=None, minutes=None: seen.update(name=name, bundle_id=bundle_id) or {"name": name})
     monkeypatch.setattr(app_driver, "list_allowed", lambda: [])
     monkeypatch.setattr(safety, "audit", lambda *a, **k: None)
     os_api.find("POST", "/api/os/apps/allow")(Request(server=None, body={"app": "textedit"}))

@@ -133,7 +133,8 @@ def test_eyes_checks_the_bytes_not_the_name():
     assert eyes.sniff_media_type(b"RIFF\0\0\0\0WEBPVP8 ") == "image/webp"
 
 
-def test_eyes_runs_with_every_tool_off_and_returns_the_answer():
+def test_eyes_runs_with_every_tool_off_and_returns_the_answer(monkeypatch):
+    monkeypatch.setattr("dourmouse.general_roster._find_claude_cli", lambda: "/usr/bin/claude")
     seen = {}
 
     def runner(cmd, **kw):
@@ -148,7 +149,8 @@ def test_eyes_runs_with_every_tool_off_and_returns_the_answer():
     assert "what is this" in seen["input"]
 
 
-def test_eyes_refuses_empty_oversize_and_model_errors():
+def test_eyes_refuses_empty_oversize_and_model_errors(monkeypatch):
+    monkeypatch.setattr("dourmouse.general_roster._find_claude_cli", lambda: "/usr/bin/claude")
     with pytest.raises(eyes.EyesError):
         eyes.look(b"")
     with pytest.raises(eyes.EyesError, match="too large"):

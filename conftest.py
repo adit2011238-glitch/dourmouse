@@ -73,7 +73,7 @@ _NEEDS_SEATBELT = (
     "test_research_hypotheses.py::test_without_a_null_value", "test_fix_FI2_pipeline.py::test_design_and_run_ignores",
     "test_general_roster.py::TestDevCoding::test_run_python_", "test_general_roster.py::TestComputeIsThisMac",
 )
-_NEEDS_AUDIO = ("test_wakeword.py::TestCapabilityProbes",)
+_NEEDS_AUDIO = ("test_wakeword.py::TestCapabilityProbes", "test_wakeword.py::TestListenerMicGate", "test_wakeword.py::TestWakeFiring", "test_wakeword.py::TestLaunch")
 _NEEDS_INSTALLED_HELPER = ("test_security_lockdown.py::TestHelperOnlyWritesBlocks::test_install_location_is_root_owned",
                            "test_security_lockdown.py::TestAppEnforcer::test_a_blocked_app_is_closed")
 
