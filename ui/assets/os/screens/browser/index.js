@@ -508,28 +508,25 @@ export default {
     const PING_WAIT_MS = 4000;
     let pingTimer = 0;
     let pinged = false;
-    function onFramePing(ev) {
-      if (!frameEl || ev.source !== frameEl.contentWindow) return;
-      if (!ev.data || ev.data.dourmouse !== 'proxy-loaded') return;
+    let pingTarget = '';
+    function onFramePing(evt) {
+      if (!frameEl || !evt || evt.url !== pingTarget) return;
       pinged = true;
       clearTimeout(pingTimer);
     }
-    window.addEventListener('message', onFramePing);
+    ctx.events.on('browser_proxy_loaded', onFramePing);
     async function explainBlankFrame(src) {
-      if (disposed || pinged || !frameEl || frameEl.src !== new URL(src, location.href).href) return;
+      if (disposed || pinged || !frameEl) return;
       let reason = '';
       try {
-        const res = await fetch(src, { credentials: 'same-origin' });
-        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        doc.querySelectorAll('script,style').forEach((n) => n.remove());
-        const first = doc.body && (doc.body.querySelector('p') || doc.body);
-        reason = String((first && first.textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+        const target = new URL(src, location.href).searchParams.get('url') || '';
+        const res = await ctx.api.post('/api/os/browser/proxy-note', { url: target });
+        reason = res && res.reason ? String(res.reason).slice(0, 240) : '';
       } catch (_err) {
         reason = '';
       }
       if (disposed || pinged) return;
-      const refused = /^(Couldn't load|Refused|Could not)/i.test(reason);
-      note(refused ? reason : 'The server fetched this page, but this window did not draw it. Some windows block embedded pages from other sites. Use Open EXTERNALLY to see it.', 'error');
+      note(reason ? "Couldn't load this page: " + reason : 'The server fetched this page, but this window did not draw it. Some windows block embedded pages from other sites. Use Open EXTERNALLY to see it.', 'error');
     }
 
     function loadFrame(src, proxied) {
@@ -550,6 +547,7 @@ export default {
       frameLoading = true;
       pinged = false;
       clearTimeout(pingTimer);
+      pingTarget = proxied ? new URL(src, location.href).searchParams.get('url') || '' : '';
       if (proxied) pingTimer = setTimeout(() => explainBlankFrame(src), PING_WAIT_MS);
       frameEl.src = src;
       paint();
@@ -1405,7 +1403,6 @@ export default {
       ro.disconnect();
       mo.disconnect();
       bodyEl.removeEventListener('scroll', schedule);
-      window.removeEventListener('message', onFramePing);
       clearTimeout(pingTimer);
       if (typeof offPane === 'function') offPane();
       offPane = null;

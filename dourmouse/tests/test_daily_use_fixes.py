@@ -240,17 +240,31 @@ _BROWSER_JS = Path(__file__).resolve().parents[2] / "ui" / "assets" / "os" / "sc
 
 class TestBlankProxiedPageIsExplainedB039:
     def test_every_proxied_page_carries_the_load_ping(self):
-        out = browser_pane.add_load_ping(b"<html><body>hi</body></html>")
-        assert out.startswith(b"<html>") and b'postMessage({dourmouse:"proxy-loaded"}' in out
+        url = browser_pane.load_ping_url("http://127.0.0.1:8797", "https://a.test/x?y=1")
+        out = browser_pane.add_load_ping(b"<html><body>hi</body></html>", url)
+        assert out.startswith(b"<html>") and b"new Image().src=" in out
+        assert b"/api/browser-pane/ping?url=https%3A%2F%2Fa.test%2Fx%3Fy%3D1" in out
 
     def test_a_refusal_page_carries_it_too(self):
         page = browser_pane._honest_proxy_error_page("http://10.0.0.1/", "private address")
-        assert b"proxy-loaded" in browser_pane.add_load_ping(page)
+        assert b"browser-pane/ping" in browser_pane.add_load_ping(page, browser_pane.load_ping_url("http://h:1", "http://10.0.0.1/"))
 
-    def test_the_screen_listens_only_to_its_own_frame_and_explains_a_missing_ping(self):
+    def test_the_screen_waits_for_the_ping_event_and_explains_a_missing_one(self):
         src = _BROWSER_JS.read_text(encoding="utf-8")
-        assert "ev.source !== frameEl.contentWindow" in src
-        assert "explainBlankFrame" in src and "window.removeEventListener('message', onFramePing)" in src
+        assert "ctx.events.on('browser_proxy_loaded', onFramePing)" in src and "explainBlankFrame" in src
+        assert "window.addEventListener" not in src
+
+    def test_the_note_route_reports_the_servers_reason_and_refuses_non_http(self, monkeypatch):
+        from dourmouse.os_api import Request, browser as os_browser
+
+        monkeypatch.setattr(
+            browser_pane, "fetch_and_rewrite_for_proxy",
+            lambda url: {"ok": False, "reason": "private address", "body": b""},
+        )
+        status, body = os_browser.proxy_note(Request(server=None, body={"url": "http://10.0.0.1/"}))
+        assert status == 200 and body == {"ok": False, "reason": "private address"}
+        status, body = os_browser.proxy_note(Request(server=None, body={"url": "file:///etc/passwd"}))
+        assert body["ok"] is False and "http" in body["reason"]
 
 
 # --------------------------------------------------------------------------- #

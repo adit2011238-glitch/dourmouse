@@ -23,10 +23,12 @@ the real bridge, not a guess.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from html import escape as _escape_html
 from typing import Any, Callable
@@ -382,14 +384,16 @@ def _honest_proxy_error_page(url: str, reason: str) -> bytes:
     ).encode("utf-8")
 
 
-#: B-039: appended to every page the proxy serves. It tells the window that embeds the page that it was drawn, so
-#: a window that blocks embedded sandboxed pages (a blank white area, with a normal "load" event) can say so. It
-#: carries no data, and the receiver only accepts it from its own frame.
-LOAD_PING = b'<script>try{parent.postMessage({dourmouse:"proxy-loaded"},"*")}catch(e){}</script>'
+#: B-039: appended to every page the proxy serves. The page asks the server for a one-pixel image; the server then
+#: tells the console (an SSE event) that the page was drawn, so a window that blocks embedded sandboxed pages (a
+#: blank white area, with a normal "load" event) can say so. The address carries only the page's own URL.
+def load_ping_url(origin: str, url: str) -> str:
+    return f"{origin}/api/browser-pane/ping?url={urllib.parse.quote(url, safe='')}"
 
 
-def add_load_ping(body: bytes) -> bytes:
-    return body + LOAD_PING
+def add_load_ping(body: bytes, ping_url: str) -> bytes:
+    literal = json.dumps(ping_url).replace("<", "\\u003c")
+    return body + f"<script>try{{new Image().src={literal}}}catch(e){{}}</script>".encode("utf-8")
 
 
 def fetch_and_rewrite_for_proxy(url: str) -> dict[str, Any]:
@@ -401,20 +405,14 @@ def fetch_and_rewrite_for_proxy(url: str) -> dict[str, Any]:
         with guarded_urlopen(req, timeout=PROXY_TIMEOUT) as resp:
             content_type = (resp.headers.get("Content-Type") or "").lower()
             if "text/html" not in content_type:
-                return {
-                    "ok": False,
-                    "body": _honest_proxy_error_page(
-                        url, f"not an HTML page (Content-Type: {content_type or 'unknown'})"
-                    ),
-                }
+                reason = f"not an HTML page (Content-Type: {content_type or 'unknown'})"
+                return {"ok": False, "reason": reason, "body": _honest_proxy_error_page(url, reason)}
             body = resp.read(PROXY_MAX_BYTES + 1)
     except Exception as exc:  # noqa: BLE001 - honest: the error page IS the result
-        return {"ok": False, "body": _honest_proxy_error_page(url, str(exc))}
+        return {"ok": False, "reason": str(exc), "body": _honest_proxy_error_page(url, str(exc))}
     if len(body) > PROXY_MAX_BYTES:
-        return {
-            "ok": False,
-            "body": _honest_proxy_error_page(url, f"page exceeds {PROXY_MAX_BYTES:,} byte proxy limit"),
-        }
+        reason = f"page exceeds {PROXY_MAX_BYTES:,} byte proxy limit"
+        return {"ok": False, "reason": reason, "body": _honest_proxy_error_page(url, reason)}
     return {"ok": True, "body": _inject_base_tag(_neutralize_frame_busting(body), url)}
 
 

@@ -198,10 +198,10 @@ class TestCheckEndpoint:
         assert seen["url"] == "https://www.google.com"
 
 
-def browser_pane_load_ping() -> bytes:
-    from dourmouse.browser_pane import LOAD_PING
+def browser_pane_load_ping(port: int, url: str) -> bytes:
+    from dourmouse.browser_pane import add_load_ping, load_ping_url
 
-    return LOAD_PING
+    return add_load_ping(b"", load_ping_url(f"http://127.0.0.1:{port}", url))
 
 
 class TestProxyEndpoint:
@@ -240,7 +240,7 @@ class TestProxyEndpoint:
         conn.close()
         assert resp.status == 200
         assert seen["url"] == "https://www.google.com"
-        assert body == b"<html><head><base href='x'></head></html>" + browser_pane_load_ping()  # B-039: the ping ends it
+        assert body == b"<html><head><base href='x'></head></html>" + browser_pane_load_ping(port, "https://www.google.com")  # B-039: the ping ends it
         assert "text/html" in headers["Content-Type"]
         # The whole point: this response must carry no framing-blocking
         # header of its own, however the real upstream site was blocking it.

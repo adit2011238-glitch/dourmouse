@@ -263,6 +263,19 @@ def history_clear(req: Request) -> tuple[int, dict[str, Any]]:
     return 200, _pick(_bridge("POST", "/history/clear", {}), "removed")
 
 
+@route("POST", "/api/os/browser/proxy-note")
+def proxy_note(req: Request) -> tuple[int, dict[str, Any]]:
+    """B-039: why a proxied page might look blank. Asks the same fetch the proxy does and returns its reason
+    ("" when the server got the page fine, so the blank area is the window's doing)."""
+    from dourmouse.browser_pane import fetch_and_rewrite_for_proxy
+
+    url = _text(req, "url", required=True) or ""
+    if not url.lower().startswith(("http://", "https://")):
+        return 200, {"ok": False, "reason": "not an http(s) address"}
+    result = fetch_and_rewrite_for_proxy(url)
+    return 200, {"ok": bool(result.get("ok")), "reason": str(result.get("reason") or "")}
+
+
 @route("GET", "/api/os/browser/bookmarks")
 def bookmarks(req: Request) -> tuple[int, dict[str, Any]]:
     return 200, _pick(_bridge("GET", "/bookmarks"), "bookmarks")

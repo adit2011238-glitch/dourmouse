@@ -3395,6 +3395,15 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(check_frameable(url))
         elif path == "/api/browser-pane/proxy":
             self._handle_browser_pane_proxy()
+        elif path == "/api/browser-pane/ping":
+            # B-039: a proxied page says it was drawn; the console hears it as an event.
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            hub = getattr(self.server, "events_broadcast", None)
+            if hub is not None:
+                hub.broadcast({"type": "browser_proxy_loaded", "url": (qs.get("url") or [""])[0][:2000]})
+            self.send_response(204)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
         elif path == "/api/vision/status":
             # world-monitor-expansion: honest status roll-up for the Vision
             # family (overlay/tray/wakeword/vision_bridge/proactive) — see
@@ -5720,9 +5729,11 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             result = fetch_and_rewrite_for_proxy(url)
             body = result["body"]
-        from dourmouse.browser_pane import add_load_ping
+        from dourmouse.browser_pane import add_load_ping, load_ping_url
 
-        body = add_load_ping(body)
+        host = self.headers.get("Host") or ""
+        if url.lower().startswith(("http://", "https://")) and re.fullmatch(r"[A-Za-z0-9.\-\[\]:]{1,260}", host):
+            body = add_load_ping(body, load_ping_url(f"http://{host}", url))
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
