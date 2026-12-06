@@ -211,8 +211,11 @@ def test_keys_and_open_app_follow_the_same_rules():
     assert ["shell", "input", "keyevent", "KEYCODE_BACK"] in phone.calls
     assert code_of(driver.open_app, "com.android.settings", runner=phone) == "denied"
     assert code_of(driver.open_app, "com.example.unlisted", runner=phone) == "not_allowed"
+    phone.front = CHROME
     driver.open_app(CHROME, runner=phone)
     assert any(c[:2] == ["shell", "monkey"] and CHROME in c for c in phone.calls)
+    phone.front = "net.oneplus.launcher"  # the app never came to the front (not installed, or locked)
+    assert code_of(driver.open_app, CHROME, runner=phone) == "failed"
     asleep = Phone(awake=False, front="")
     assert driver.press_key("wake", runner=asleep)["dry_run"] is False
     assert ["shell", "input", "keyevent", "KEYCODE_WAKEUP"] in asleep.calls

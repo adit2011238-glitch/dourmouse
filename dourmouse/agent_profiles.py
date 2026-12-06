@@ -174,7 +174,7 @@ PROFILES: tuple[AgentProfile, ...] = (
             "Runs Python simulations in the compute sandbox.",
             "Moves and resizes Dourmouse's floating panels.",
         ),
-        skills=("system", "apps", "app_driver", "compute", "panel_control"),
+        skills=("system", "apps", "app_driver", "phone_driver", "compute", "panel_control"),
         persona=(
             "You are the Mac Operator. You act on this Mac: files, commands, apps and windows. You check what "
             "a command will change before running it, and you report exactly what happened."

@@ -33,7 +33,7 @@ def find_adb() -> str | None:
         (p for p in ("/opt/homebrew/bin/adb", "/usr/local/bin/adb") if os.path.exists(p)), None)
 
 
-def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, runner: Runner = subprocess.run) -> str:
+def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, runner: Runner = subprocess.run, _retry: bool = True) -> str:
     adb = find_adb()
     if adb is None:
         raise AppDriverError("unavailable", "adb is not installed on this Mac (brew install android-platform-tools).")
@@ -47,6 +47,9 @@ def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, r
     out = proc.stdout or ""
     if proc.returncode != 0:
         err = (proc.stderr or out).strip().splitlines()[-1:] or ["adb failed"]
+        if _retry and any(w in err[0] for w in ("no devices", "daemon", "offline", "closed")):
+            time.sleep(2.0)  # adb restarting its server (a client and server of different versions do this) drops one call
+            return run(args, serial=serial, timeout=timeout, runner=runner, _retry=False)
         raise AppDriverError("failed", f"adb: {err[0][:200]}")
     return out
 
@@ -202,7 +205,9 @@ def input_text(serial: str, text: str, runner: Runner = subprocess.run) -> None:
 
 def launch(serial: str, package: str, runner: Runner = subprocess.run) -> None:
     package = check_package(package)
-    run(["shell", "monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1"], serial=serial, runner=runner)
+    # monkey exits non-zero on some phones even when the app starts, so the caller checks what is in front instead
+    run(["shell", "monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1", ">/dev/null", "2>&1;", "true"],
+        serial=serial, runner=runner)
 
 
 def third_party_packages(serial: str, runner: Runner = subprocess.run) -> list[str]:

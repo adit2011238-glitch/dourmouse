@@ -200,6 +200,12 @@ def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runne
     safety.begin_action(f"phone:{package}", "open")
     try:
         adb.launch(serial, package, runner)
+        for _ in range(8):
+            if adb.foreground_package(serial, runner) == package:
+                break
+            time.sleep(1.0)
+        else:
+            raise AppDriverError("failed", f"{package} did not come to the front: it may not be installed, or the phone is locked.")
     finally:
         safety.end_action()
     safety.audit("executed", "phone.open", {"package": package}, actor)
