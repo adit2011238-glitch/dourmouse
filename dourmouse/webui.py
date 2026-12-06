@@ -2067,6 +2067,12 @@ def _safe_asset_path(rel: str) -> Path | None:
     return target if target.is_file() else None
 
 
+def _phone_user(headers: Any, method: str, path: str) -> str | None:
+    from dourmouse.phone import access as phone_access
+
+    return phone_access.user_label(headers, method, path)
+
+
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"})  # noqa: S104 - a comparison set, not a bind call
 # Host-header validation before any value is rendered into the pairing page:
 # hostname / IPv4 / bracketed IPv6 only — rejects header-injection outright.
@@ -2398,6 +2404,11 @@ class _Handler(BaseHTTPRequestHandler):
         host = (self.client_address[0] if self.client_address else "") or ""
         if host in ("127.0.0.1", "::1", "localhost"):
             return True
+        # Mobile Dourmouse: a paired phone's own token opens only the routes in phone/access.py.
+        from dourmouse.phone import access as phone_access
+
+        if phone_access.device_for_request(self.headers, self.command, urllib.parse.urlparse(self.path).path) is not None:
+            return True
         auth = self.headers.get("Authorization", "")
         if auth.startswith("Bearer ") and hmac.compare_digest(auth[7:].strip().encode("utf-8", "replace"), token.encode("utf-8")):
             return True
@@ -2478,7 +2489,8 @@ class _Handler(BaseHTTPRequestHandler):
             return False
         request = os_api.Request(
             server=self.server, query=urllib.parse.parse_qs(parsed.query),
-            body=self._read_json_body() if method == "POST" else {}, user=self._session_user(),
+            body=self._read_json_body() if method == "POST" else {},
+            user=self._session_user() or _phone_user(self.headers, method, parsed.path),
         )
         try:
             status, payload = handler(request)
@@ -2736,6 +2748,11 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/login":
             # v4.0: the token-login page is reachable WITHOUT auth.
             self._serve_static("login.html")
+            return
+        if path == "/phone":
+            # Mobile Dourmouse: the phone's page. Served without a login so a fresh phone can pair; every
+            # call it then makes carries its own device token.
+            self._serve_static("phone.html")
             return
         if path == "/mobile":
             # v5.13: the phone-pairing page is reachable WITHOUT auth (a
@@ -4504,6 +4521,11 @@ class _Handler(BaseHTTPRequestHandler):
             # v4.0: token exchange — sets the dourmouse_session cookie.
             self._handle_login()
             return
+        if parsed.path == "/api/phone/pair/finish":
+            # Mobile Dourmouse: a phone with a one-time code has no token yet. The code is the credential.
+            if not self._os_api("POST", parsed):
+                self._send_json({"ok": False, "error": "phone pairing is unavailable"}, status=503)
+            return
         if parsed.path == "/api/auth/logout":
             # v5.15: end the Google user session (pre-auth so a signed-out
             # client can always clear its cookie).
@@ -5624,6 +5646,7 @@ class _Handler(BaseHTTPRequestHandler):
             "console.html",
             "shell.html",
             "ask.html",
+            "phone.html",
         ):
             widget_css = _UI_DIR / "spotify_widget.css"
             widget_js = _UI_DIR / "spotify_widget.js"
@@ -5695,6 +5718,9 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             result = fetch_and_rewrite_for_proxy(url)
             body = result["body"]
+        from dourmouse.browser_pane import add_load_ping
+
+        body = add_load_ping(body)
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

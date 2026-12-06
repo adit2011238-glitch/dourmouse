@@ -122,7 +122,9 @@ def build_report(*, scan: Any = None, monitoring: dict[str, Any] | None = None,
     if monitoring is None:
         monitoring = mon.analyze()
     if downloads is None:
-        downloads = SentryStore(default_db()).recent_downloads(20)
+        # B-010: a file that has been deleted (or quarantined out of Downloads) is not a risk the owner can still
+        # act on, so it is not listed or counted. The record stays in the store as history.
+        downloads = [d for d in SentryStore(default_db()).recent_downloads(20) if Path(str(d.get("path") or "")).exists()]
     if lockdown is None:
         lockdown = ld.status(check_sites=False)
     # Downloads are assessed as they arrive (not by the scan): their evidence is the

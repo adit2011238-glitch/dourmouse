@@ -38,7 +38,6 @@ export default {
     setHtml(root, html`
       <div class="hm">
         <header class="hm-head"><h1 class="hm-title" id="hmTitle"></h1><p class="hm-sub" id="hmSub"></p></header>
-        <section class="hm-strip" id="hmStrip" hidden></section>
         <form class="hm-ask" id="hmAsk" autocomplete="off">
           <label class="sr-only" for="hmIn">Ask anything, or start a project</label>
           <textarea class="hm-in" id="hmIn" rows="1" placeholder="Ask anything, or start a project" data-spec="Enter sends. Shift+Enter starts a new line. With no project picked it is a quick ask: nothing is saved unless you save it."></textarea>
@@ -48,6 +47,7 @@ export default {
         </form>
         <div class="hm-walk home-walk" id="hmWalk" hidden></div>
         <section class="hm-answer" id="hmAnswer" hidden></section>
+        <section class="hm-strip" id="hmStrip" hidden></section>
         <div class="hm-cards" id="hmCards"></div>
         <p class="hm-privacy hm-muted" id="hmPrivacy" hidden></p>
         <section class="hm-continue" id="hmLeft" hidden><h2 class="hm-h2">Continue where you left off</h2><div class="hm-left" id="hmLeftList"></div></section>

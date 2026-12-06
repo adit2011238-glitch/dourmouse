@@ -85,6 +85,7 @@ export function seedLane(lanes, order, lane) {
   const made = newLane(lane.agent, lane.call_id);
   made.waiting = lane.status === 'auth';
   made.tool = lane.tool || '';
+  made.label = lane.label || '';
   lanes[lane.call_id] = made;
   order.push(lane.call_id);
   while (order.length > LANE_CAP) delete lanes[order.pop()];

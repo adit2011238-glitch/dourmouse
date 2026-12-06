@@ -103,6 +103,20 @@ export function tickerFromLines(lines, name, known) {
   return out.sort((a, b) => a.at - b.at);
 }
 
+/* B-014: a finished top-level run (a Home ask) is something that happened, even when no agent tool was called */
+export function tickerFromRuns(runs, name, known) {
+  const out = [];
+  for (const r of Array.isArray(runs) ? runs : []) {
+    const key = 'run@' + r.call_id;
+    if (known.has(key)) continue;
+    known.add(key);
+    const at = Number(r.at) * 1000;
+    if (!Number.isFinite(at)) continue;
+    out.push({ at, text: name(r.agent) + ' answered' + (r.answer ? ': ' + bubbleText(r.answer, 60) : '') + (r.tools ? ' (' + r.tools + (r.tools === 1 ? ' tool call)' : ' tool calls)') : '') });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
 /* ---------------- team ---------------- */
 
 export function testsText(profile) {

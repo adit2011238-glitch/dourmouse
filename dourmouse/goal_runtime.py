@@ -56,6 +56,19 @@ _DEFAULT_TICK_SECONDS = 5.0
 #: unlimited, even though this loop is single-threaded per tick today.
 _MAX_TASKS_PER_TICK = 3
 
+#: B-040: what the independent verifier is shown of one tool result. It used to be 300 characters, so a news
+#: step listing ten headlines reached the verifier cut after the second one and it called the third "ungrounded".
+#: A result longer than this is cut with a note that says so, so the verifier knows what it cannot see.
+_EVIDENCE_PER_RESULT = 6000
+#: The whole evidence block handed to the verifier; the largest results are what is cut first.
+_EVIDENCE_TOTAL = 24000
+
+#: B-020, B-035: a transient network failure (connection refused, reset, timeout, 5xx, rate limit) is retried
+#: after a growing pause and gets this many attempts on top of the task's own limit, so a short blip cannot
+#: block a goal. A permanent failure (402, 404, a refused action) keeps the task's own limit and no pause.
+_TRANSIENT_EXTRA_ATTEMPTS = 3
+_TRANSIENT_BACKOFF_SECONDS = (20.0, 60.0, 180.0, 300.0)
+
 #: PL-10 shared foundation 1 (jobs): a task whose ``assigned_agent`` is
 #: "job:<kind>" runs a Python handler instead of a chat turn, so a long job
 #: (a research run) is a series of goal tasks rather than one chat turn that
@@ -103,6 +116,46 @@ def goal_runtime_enabled() -> bool:
     have a tool for. Set ``DOURMOUSE_GOAL_RUNTIME=0`` to opt back out.
     """
     return os.environ.get("DOURMOUSE_GOAL_RUNTIME", "1").strip() != "0"
+
+
+def _evidence_text(text: str) -> str:
+    """A tool result as the verifier sees it: whole up to the per-result limit, then cut with the amount cut."""
+    if len(text) <= _EVIDENCE_PER_RESULT:
+        return text
+    return text[:_EVIDENCE_PER_RESULT] + f" [CUT: {len(text) - _EVIDENCE_PER_RESULT} more characters were returned but are not shown here]"
+
+
+def _evidence_block(tool_trace: list[str]) -> str:
+    """The tool-call evidence for the verifier, within the total budget."""
+    if not tool_trace:
+        return "(no tool calls were made during this run)"
+    block = "\n".join(tool_trace)
+    if len(block) <= _EVIDENCE_TOTAL:
+        return block
+    return block[:_EVIDENCE_TOTAL] + f"\n[CUT: {len(block) - _EVIDENCE_TOTAL} more characters of evidence are not shown here]"
+
+
+def is_transient_failure(error: str | None) -> bool:
+    """True when the failure text names a network condition that a later attempt can plausibly clear."""
+    from dourmouse.net_errors import ErrorKind, classify
+
+    return classify(error or "") in (ErrorKind.OFFLINE, ErrorKind.TIMEOUT, ErrorKind.SERVER_ERROR, ErrorKind.RATE_LIMITED)
+
+
+def _retry_wait_remaining(task: dict[str, Any], now: Any = None) -> float:
+    """Seconds still to wait before a RETRYING task that failed on a transient error may run again (0 when due)."""
+    from datetime import datetime, timezone
+
+    if not is_transient_failure(task.get("last_error")):
+        return 0.0
+    attempt = max(1, int(task.get("attempt_count") or 1))
+    wait = _TRANSIENT_BACKOFF_SECONDS[min(attempt, len(_TRANSIENT_BACKOFF_SECONDS)) - 1]
+    try:
+        since = datetime.fromisoformat(str(task.get("updated_at")))
+    except ValueError:
+        return 0.0
+    now = now or datetime.now(timezone.utc)
+    return max(0.0, wait - (now - since).total_seconds())
 
 
 def _confirmation_gate_for(approved_prompts: Any = (), declined: list[str] | None = None):
@@ -238,11 +291,12 @@ class GoalRuntime:
         if self._stop_if_over_budget(goal, tasks):
             return
         ready = [t for t in self._store.ready_tasks(goal_id) if t["status"] == "READY"]
-        retrying = [t for t in tasks if t["status"] == "RETRYING"]
+        retrying = [t for t in tasks if t["status"] == "RETRYING" and _retry_wait_remaining(t) <= 0]
+        waiting = [t for t in tasks if t["status"] == "RETRYING" and _retry_wait_remaining(t) > 0]
         runnable = (ready + retrying)[:_MAX_TASKS_PER_TICK]
         if not runnable:
             pending = [t for t in tasks if t["status"] == "PENDING"]
-            in_flight = any(t["status"] in ("READY", "RUNNING", "VERIFYING", "RETRYING") for t in tasks)
+            in_flight = bool(waiting) or any(t["status"] in ("READY", "RUNNING", "VERIFYING", "RETRYING") for t in tasks)
             if pending and not in_flight:
                 self._store.update_goal_status(
                     goal_id, "BLOCKED",
@@ -457,7 +511,7 @@ class GoalRuntime:
                 elif text.startswith("NOT SENT: the owner has not allowed") and pending_prompts:
                     # R5-4: a privacy question no unattended run may answer; parked with the question itself.
                     blocked_reason.append(f"a privacy question needs your answer: {pending_prompts[-1]}")
-                tool_trace.append(f"RESULT ({entry.get('name')}): {text[:300]}")
+                tool_trace.append(f"RESULT ({entry.get('name')}): {_evidence_text(text)}")
 
         report = session.ask(
             task["description"],
@@ -498,7 +552,7 @@ class GoalRuntime:
         from dourmouse.chat import ChatSession
         from dourmouse.dispatch import DispatchRegistry
 
-        evidence = "\n".join(tool_trace) if tool_trace else "(no tool calls were made during this run)"
+        evidence = _evidence_block(tool_trace)
         prompt = (
             "You are a strict, skeptical verifier reviewing another agent's work. "
             "You did not do this work yourself -- judge only the evidence below.\n\n"
@@ -589,7 +643,8 @@ class GoalRuntime:
         current = self._store.get_task(task_id)
         if current is None:
             return
-        if current["attempt_count"] < current["max_attempts"]:
+        limit = current["max_attempts"] + (_TRANSIENT_EXTRA_ATTEMPTS if is_transient_failure(error) else 0)
+        if current["attempt_count"] < limit:
             self._store.update_task_status(task_id, "RETRYING", error=error)
             self._store.log_event(
                 goal_id, "recovery_attempted",

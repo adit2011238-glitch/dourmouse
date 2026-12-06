@@ -125,6 +125,8 @@ _EXPECTED_SHA_ENV = "DOURMOUSE_SELF_EXT_EXPECTED_SHA256"
 #: pytest and the interpreter need, never the server's API keys (S24).
 _SUBPROCESS_ENV_ALLOWLIST = (
     "PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "VIRTUAL_ENV", "SYSTEMROOT",
+    # Windows: Python and pytest need these to start and to find a temp folder; none of them is a secret.
+    "TEMP", "TMP", "USERPROFILE", "PATHEXT", "COMSPEC", "WINDIR", "SYSTEMDRIVE",
 )
 
 _BAD_DESCRIPTION_CHARS = re.compile(r"[\\\"'`\x00-\x1f\x7f]")

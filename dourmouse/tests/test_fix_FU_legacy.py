@@ -93,6 +93,8 @@ def test_console_copy_button_copies_only_the_code(srv, page):
         {"type": "assistant_delta", "text": code}, {"type": "done", "final_text": code})))])
     send(page, "show me a snippet")
     page.wait_for_selector("pre .copybtn", timeout=10000)
+    # the button appears with the first rendered chunk; copying is only meaningful once the whole block is there
+    page.wait_for_function("() => document.querySelector('pre') && document.querySelector('pre').innerText.includes('echo two')", timeout=10000)
     page.click("pre .copybtn")
     page.wait_for_timeout(300)
     copied = page.evaluate("window.__copied")

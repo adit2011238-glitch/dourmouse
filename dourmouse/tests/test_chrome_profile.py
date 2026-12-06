@@ -7,11 +7,13 @@ import asyncio
 import json
 import os
 import stat
+import sys
 
 import pytest
 
 from dourmouse import chrome_profile as cp
 
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the Dourmouse Chrome engine uses lsof and symlinked profile locks (macOS and Linux)")
 needs_chrome = pytest.mark.skipif(cp.chrome_binary() is None, reason="Google Chrome is not installed")
 
 

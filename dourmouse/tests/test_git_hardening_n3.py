@@ -34,7 +34,11 @@ CONFIG = ["-c", "log.showSignature=false", "-c", "core.fsmonitor=false", "-c", "
 
 
 def _plain_git(repo: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, input=stdin, env=_ENV, check=False)
+    # Bytes in and out: in text mode Windows turns the object's "\n" into "\r\n" and git then hashes a different commit.
+    proc = subprocess.run(["git", *args], cwd=str(repo), capture_output=True,
+                          input=None if stdin is None else stdin.encode("utf-8"), env=_ENV, check=False)
+    return subprocess.CompletedProcess(proc.args, proc.returncode, proc.stdout.decode("utf-8", "replace"),
+                                       proc.stderr.decode("utf-8", "replace"))
 
 
 # --------------------------------------------------------------------------- #

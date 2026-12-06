@@ -15,7 +15,7 @@ import { clock } from '../../kit/format.js';
 import { isAbort } from '../../core/api.js';
 import {
   STATUS_WORD, TICKER_SHOWN, initials, summaryLine, visibleLines, bubbleText, nameResolver, addTicker, tickerFromActivity,
-  tickerFromFanout, tickerFromLines, teamRows, doingText, testsText,
+  tickerFromFanout, tickerFromLines, tickerFromRuns, teamRows, doingText, testsText,
 } from './helpers.js';
 
 export default {
@@ -197,6 +197,7 @@ export default {
       }
       if (st.floor) {
         for (const t of tickerFromLines(st.floor.lines, nameOf, st.knownLines)) addTicker(st.ticker, t);
+        for (const t of tickerFromRuns(st.floor.runs, nameOf, st.knownLines)) addTicker(st.ticker, t);
         st.ticker.sort((x, y) => y.at - x.at);
       }
       paintMain();

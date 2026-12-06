@@ -29,19 +29,22 @@ export default {
   async mount(root, ctx) {
     const lanes = {};
     const order = [];
-    const st = { feeds: {}, names: {}, meetings: [], open: new Set(), paused: false, dash: null, dashError: null, analyses: [], err: null };
+    const st = { feeds: {}, names: {}, meetings: [], runs: [], open: new Set(), paused: false, dash: null, dashError: null, analyses: [], err: null };
 
     root.dataset.state = 'populated';
     setHtml(root, html`<div class="cc">
       <div class="cc-note" id="ccNote" role="status" hidden></div>
       <section class="cc-sec"><h2 class="cc-h">Live now</h2><div class="cc-box" id="ccLanes" data-region></div>
         <p class="cc-line-feeds" id="ccFeeds"></p></section>
+      <section class="cc-sec" id="ccRunSec" hidden><h2 class="cc-h">Recent runs</h2><div class="cc-box" id="ccRuns"></div></section>
       <section class="cc-sec" id="ccMeetSec" hidden><h2 class="cc-h">Recent meetings</h2><div class="cc-box" id="ccMeet"></div></section>
       <section class="cc-sec"><details class="cc-details" id="ccSecDet"><summary>Security sentry <span class="cc-sub" id="ccSecSub"></span></summary>
         <div class="cc-box cc-sentry" id="ccSec" data-region></div></details></section></div>`);
     const $ = (id) => root.querySelector('#' + id);
     const lanesEl = $('ccLanes');
     const feedsEl = $('ccFeeds');
+    const runSec = $('ccRunSec');
+    const runsEl = $('ccRuns');
     const meetSec = $('ccMeetSec');
     const meetEl = $('ccMeet');
     const secEl = $('ccSec');
@@ -62,7 +65,7 @@ export default {
       return html`<div class="cc-lane" data-state-lane="${lane.done ? 'done' : lane.waiting ? 'wait' : 'run'}">
         <button type="button" class="cc-lane-h" data-lane="${key}" aria-expanded="${String(open)}">
           <i class="cc-dot" aria-hidden="true"></i>
-          <span class="cc-lane-t"><b>${nameOf(lane.agent)}</b><span class="cc-lane-s">${last ? last.text.slice(0, 140) : lane.tool ? 'Using ' + lane.tool : 'Started'}</span></span>
+          <span class="cc-lane-t"><b>${nameOf(lane.agent)}</b><span class="cc-lane-s">${last ? last.text.slice(0, 140) : lane.label ? lane.label.slice(0, 140) : lane.tool ? 'Using ' + lane.tool : 'Started'}</span></span>
           <span class="cc-lane-m">${state} · ${agoLabel(lane.lastAt)}</span></button>
         ${open ? html`<div class="cc-trace">${lane.lines.map((l) => html`<div class="cc-tl ${KIND_TAG[l.kind] || 'cc-other'}">${l.text}</div>`)}</div>` : ''}
       </div>`;
@@ -78,6 +81,14 @@ export default {
       const body = lanesEl.querySelector('.cc-trace');
       if (body && !st.paused) body.scrollTop = body.scrollHeight;
       ctx.chrome.setSub(plural(order.filter((k) => !lanes[k].done).length, 'run') + ' live');
+    }
+
+    /* B-014: asks that finished, so a Home ask answered with no agent tool does not look like nothing happened */
+    function paintRuns() {
+      runSec.hidden = !st.runs.length;
+      if (!st.runs.length) return;
+      setHtml(runsEl, html`${st.runs.map((r) => html`<div class="cc-meet"><span class="cc-meet-t">${nameOf(r.agent)}: ${r.answer || 'no answer text'}</span>
+        <span class="cc-lane-m">${r.tools ? plural(r.tools, 'tool call') : 'no tool calls'} · ${whenShort(Number(r.at) * 1000)}</span></div>`)}`);
     }
 
     function paintMeetings() {
@@ -134,6 +145,7 @@ export default {
         st.names = a.names || {};
         st.feeds = seedFeeds(a.feeds);
         st.meetings = a.meetings || [];
+        st.runs = a.runs || [];
         st.err = null;
         for (const lane of a.lanes || []) seedLane(lanes, order, lane);
       } catch (err) {
@@ -143,6 +155,7 @@ export default {
       if (st.err && !order.length) states.error(lanesEl, st.err, { title: 'Could not read what is running', retry: () => seed() });
       else paintLanes();
       paintFeeds();
+      paintRuns();
       paintMeetings();
     }
 

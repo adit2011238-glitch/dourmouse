@@ -119,6 +119,9 @@ def classify(exc: BaseException | str) -> ErrorKind:
         return ErrorKind.TLS
     if "non-json" in text or "could not parse" in text or "unexpected response shape" in text:
         return ErrorKind.PARSE
+    if ("connection refused" in text or "connection reset" in text or "remotedisconnected" in text
+            or "remote end closed" in text or "connection aborted" in text or "broken pipe" in text):
+        return ErrorKind.OFFLINE
     if "network error" in text or "nodename" in text or "name or service not known" in text:
         return ErrorKind.OFFLINE
     if "no items" in text or "no results" in text:

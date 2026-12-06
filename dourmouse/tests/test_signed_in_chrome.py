@@ -4,6 +4,7 @@ temporary profile (skipped when Chrome is not installed)."""
 
 from __future__ import annotations
 
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -14,7 +15,7 @@ from dourmouse import chrome_profile as cp
 from dourmouse import dispatch
 from dourmouse.general_roster import build_general_registry
 
-needs_chrome = pytest.mark.skipif(cp.chrome_binary() is None, reason="Google Chrome is not installed")
+needs_chrome = pytest.mark.skipif(cp.chrome_binary() is None or sys.platform == "win32", reason="needs Google Chrome and lsof (not on Windows)")
 
 
 def _spec(name):

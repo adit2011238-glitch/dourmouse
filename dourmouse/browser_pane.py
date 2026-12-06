@@ -382,6 +382,16 @@ def _honest_proxy_error_page(url: str, reason: str) -> bytes:
     ).encode("utf-8")
 
 
+#: B-039: appended to every page the proxy serves. It tells the window that embeds the page that it was drawn, so
+#: a window that blocks embedded sandboxed pages (a blank white area, with a normal "load" event) can say so. It
+#: carries no data, and the receiver only accepts it from its own frame.
+LOAD_PING = b'<script>try{parent.postMessage({dourmouse:"proxy-loaded"},"*")}catch(e){}</script>'
+
+
+def add_load_ping(body: bytes) -> bytes:
+    return body + LOAD_PING
+
+
 def fetch_and_rewrite_for_proxy(url: str) -> dict[str, Any]:
     """Real fetch + <base>-injection rewrite for one URL. Always returns
     real HTML bytes to serve with a 200 — see _honest_proxy_error_page

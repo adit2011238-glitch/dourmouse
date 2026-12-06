@@ -2,7 +2,9 @@
    Scoped to [data-screen="HOME"]. Reading surfaces (cards, ask box) stay near-solid so text keeps its
    contrast over the owner's wallpaper. */
 
-[data-screen="HOME"] .hm { max-width: 1040px; margin: 0 auto; padding: var(--tk-space-8) var(--tk-space-6); display: flex; flex-direction: column; gap: var(--tk-space-5); }
+/* the chat column: one centred column about 760 wide, greeting then the ask box, everything else below it */
+[data-screen="HOME"] .hm { max-width: 760px; margin: 0 auto; padding: 8vh var(--tk-space-5) var(--tk-space-8); display: flex; flex-direction: column; gap: var(--tk-space-5); }
+[data-screen="HOME"] .hm-head { text-align: center; margin-bottom: var(--tk-space-2); }
 [data-screen="HOME"] .hm.hm-stale, [data-screen="HOME"].hm-stale .hm { opacity: .85; }
 [data-screen="HOME"] .hm-title { margin: 0; font-size: 28px; line-height: 34px; font-weight: 600; color: var(--tk-text); }
 [data-screen="HOME"] .hm-sub { margin: 2px 0 0; font-size: var(--tk-size-page); line-height: 22px; color: var(--tk-text-2); }
@@ -10,15 +12,15 @@
 [data-screen="HOME"] .hm-h2 { margin: 0; font-size: var(--tk-size-section); line-height: 20px; font-weight: 600; color: var(--tk-text); }
 
 /* ask box */
-[data-screen="HOME"] .hm-ask { display: flex; align-items: center; gap: var(--tk-space-3); padding: var(--tk-space-3) var(--tk-space-3) var(--tk-space-3) var(--tk-space-4); background: var(--tk-bg-raised); border-radius: var(--tk-radius-sheet); box-shadow: 0 0 0 0.5px var(--tk-separator); }
+[data-screen="HOME"] .hm-ask { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--tk-space-2) var(--tk-space-3); padding: var(--tk-space-3) var(--tk-space-3) var(--tk-space-3) var(--tk-space-4); background: var(--tk-bg-raised); border-radius: var(--tk-radius-sheet); box-shadow: 0 0 0 0.5px var(--tk-separator); }
 [data-screen="HOME"] .hm-ask:focus-within { outline: 2px solid var(--tk-accent); outline-offset: 1px; }
-[data-screen="HOME"] .hm-in { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: var(--tk-text); font: inherit; font-size: var(--tk-size-page); line-height: 24px; padding: 4px 0; max-height: 160px; }
+[data-screen="HOME"] .hm-in { grid-column: 1 / -1; min-height: 56px; min-width: 0; resize: none; border: 0; background: transparent; color: var(--tk-text); font: inherit; font-size: var(--tk-size-page); line-height: 24px; padding: 4px 0; max-height: 160px; }
 [data-screen="HOME"] .hm-in:focus { outline-width: 0; }
 [data-screen="HOME"] .hm-in::placeholder { color: var(--tk-text-3); }
-[data-screen="HOME"] .hm-pick { font: inherit; font-size: var(--tk-size-body); color: var(--tk-text-2); background: transparent; border: 0; border-radius: var(--tk-radius-control); padding: 4px 6px; max-width: 200px; cursor: pointer; }
+[data-screen="HOME"] .hm-pick { grid-column: 1; grid-row: 2; font: inherit; font-size: var(--tk-size-body); color: var(--tk-text-2); background: transparent; border: 0; border-radius: var(--tk-radius-control); padding: 4px 6px; max-width: 200px; cursor: pointer; }
 [data-screen="HOME"] .hm-pick:hover { background: var(--tk-fill); }
 [data-screen="HOME"] .hm-pick--small { border: 0; background: var(--tk-fill); }
-[data-screen="HOME"] .hm-go { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--tk-accent-fill); color: var(--tk-on-accent); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+[data-screen="HOME"] .hm-go { grid-column: 3; grid-row: 2; flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--tk-accent-fill); color: var(--tk-on-accent); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 [data-screen="HOME"] .hm-go svg { width: 16px; height: 16px; }
 [data-screen="HOME"] .hm-go:disabled { opacity: .4; cursor: default; }
 [data-screen="HOME"] .hm-go:focus-visible { outline: 2px solid var(--tk-accent); outline-offset: 2px; }

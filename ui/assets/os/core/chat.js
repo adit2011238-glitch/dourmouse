@@ -264,13 +264,14 @@ export function createChat({ api, scope, approvals, threadScreens = [], storage 
       current = { ctrl, turn };
       setBusy(true);
       emit('turn', turn);
-      const body = { prompt: turn.text, screen: key, tab_id: (opts && opts.tabId) || scope.tabId(), autonomous: Boolean(autonomous) };
+      const tabId = (opts && opts.tabId) || scope.tabId();
+      const body = { prompt: turn.text, screen: key, tab_id: tabId, autonomous: Boolean(autonomous) };
       if (opts && opts.focusAgent) body.focus_agent = opts.focusAgent;
       if (opts && opts.forceBackend) body.force_backend = opts.forceBackend;
       try {
         await api.stream('/api/chat', body, (e) => {
           applyEvent(turn, e, {
-            approval: (evt) => approvals.add(key, evt),
+            approval: (evt) => approvals.add(key, evt, tabId),
           });
           emit('turn', turn);
         }, { signal: ctrl.signal });

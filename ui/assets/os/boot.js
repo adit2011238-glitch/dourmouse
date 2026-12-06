@@ -91,6 +91,7 @@ function boot() {
   const sidebar = createSidebar({
     root: $('sidebar'), registry, go: (slug) => router.go(slug), onToggle: toggleSidebar,
     onEditPins: () => editPins(), onOpenPin: (path) => openPin(path),
+    onNew: () => commands.run('new'), onSearch: () => commands.run('search'),
   });
   const stage = createStage({
     shell: shellEl, stage: $('stage'), bar: $('stagebar'), titleEl: $('stagetitle'), subEl: $('stagesub'),
@@ -290,10 +291,38 @@ function boot() {
   paintBadges(status.state);
   attention.onChange(() => paintBadges(status.state));
 
+  /* Recents: the newest threads across projects (the same store Home's "Continue" reads), refreshed when
+     the owner moves between places, at most once every 20 seconds. Nothing is invented: no threads, no rows. */
+  let recentsAt = 0;
+  let recentsBusy = false;
+  async function loadRecents(force = false) {
+    if (recentsBusy || (!force && Date.now() - recentsAt < 20000)) return;
+    recentsBusy = true;
+    try {
+      const list = await api.get('/api/os/project/list');
+      const withThreads = (Array.isArray(list && list.projects) ? list.projects : []).filter((p) => p.threads > 0).slice(0, 6);
+      const got = await Promise.all(withThreads.map((p) => api.get('/api/os/project/get?id=' + encodeURIComponent(p.id)).then((d) => ({ p, d }))));
+      const rows = [];
+      got.forEach(({ p, d }) => ((d && d.project && d.project.threads) || []).slice(0, 8).forEach((th) => rows.push({
+        title: th.title || 'Untitled chat', project_name: p.name, target: 'projects/' + p.id + '/' + th.id, at: th.updated_at || 0,
+      })));
+      rows.sort((a, b) => b.at - a.at);
+      sidebar.setRecents(rows.slice(0, 12));
+      recentsAt = Date.now();
+    } catch (err) {
+      sidebar.setRecents({ error: err && err.message ? err.message : String(err) });
+    } finally {
+      recentsBusy = false;
+    }
+  }
+  sidebar.setRecents(null);
+  loadRecents(true);
+
   /* the highlight and running dots live on the sidebar's places */
   const nav = {
     setCurrent(id) {
       sidebar.setCurrent(id);
+      loadRecents();
       startup.setScreen(id);
     },
     setLive(id, on, source) {

@@ -439,7 +439,7 @@ export default {
 
     function chooseShell(value) {
       const sh = st.sum && st.sum.shell;
-      if (!sh || sh.requested === value) return;
+      if (!sh || sh.requested === value || !shellChoices(sh).some((c) => c.value === value)) return;
       ask(shellPrompt(value, sh), () => ctx.api.post('/api/os/settings/shell', { value }),
         'The shell is saved as ' + (SHELL_WORD[value] || value) + '. It applies at the next launch.');
     }
@@ -480,8 +480,10 @@ export default {
       if (t) return flipToggle(t.dataset.toggle);
       const f = e.target.closest('[data-feature]');
       if (f) return flipFeature(f.dataset.feature);
-      const s = e.target.closest('[data-shell]');
-      if (s) return chooseShell(s.dataset.shell);
+      /* a button only: the page's own <html data-shell="os"> also matches [data-shell], so any stray click
+         used to ask to set the native shell to "os" (B-036) */
+      const s = e.target.closest('button[data-shell]');
+      if (s && root.contains(s)) return chooseShell(s.dataset.shell);
       const wm = e.target.closest('[data-wp-mode]');
       if (wm) return wpDo(() => ctx.wallpaper.setMode(wm.dataset.wpMode));
       const wk = e.target.closest('[data-wp-pick]');

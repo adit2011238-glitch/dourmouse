@@ -80,6 +80,9 @@ DENIED_NAMES = frozenset(
 DENIED_NAME_FRAGMENTS = ("1password", "bitwarden", "dashlane", "lastpass", "keepass", "enpass", "proton pass")
 
 _MAX_NAME = 100
+#: A grant for a task or a number of minutes (PL-11 B2, decision D-22: ten minutes unless the owner picks).
+DEFAULT_GRANT_MINUTES = 10
+MAX_GRANT_MINUTES = 8 * 60
 _lock = threading.Lock()
 
 
@@ -141,9 +144,32 @@ def _write(apps: list[dict[str, Any]]) -> None:
     os.replace(tmp, path)
 
 
+def _expired(entry: dict[str, Any], now: float | None = None) -> bool:
+    """A grant with ``expires_at`` in the past. A standing entry (no ``expires_at``) never expires."""
+    expires = entry.get("expires_at")
+    if expires is None:
+        return False
+    try:
+        return float(expires) <= (time.time() if now is None else now)
+    except (TypeError, ValueError):
+        return True  # an expiry nobody can read means no grant, never a standing one
+
+
+def _live(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [a for a in apps if not _expired(a)]
+
+
 def list_allowed() -> list[dict[str, Any]]:
+    """The apps that may be driven now. A timed grant carries ``expires_at`` and ``seconds_left``."""
     with _lock:
-        return [dict(a) for a in _read()]
+        now = time.time()
+        out = []
+        for entry in _live(_read()):
+            item = dict(entry)
+            if item.get("expires_at") is not None:
+                item["seconds_left"] = max(0, int(float(item["expires_at"]) - now))
+            out.append(item)
+        return out
 
 
 def _matches(entry: dict[str, Any], name: str | None, bundle_id: str | None) -> bool:
@@ -158,7 +184,7 @@ def _matches(entry: dict[str, Any], name: str | None, bundle_id: str | None) -> 
 
 def is_allowed(name: str | None, bundle_id: str | None = None) -> bool:
     with _lock:
-        return any(_matches(e, name, bundle_id) for e in _read())
+        return any(_matches(e, name, bundle_id) for e in _live(_read()))
 
 
 def check_drivable(name: str | None, bundle_id: str | None, pid: int | None) -> None:
@@ -174,8 +200,19 @@ def check_drivable(name: str | None, bundle_id: str | None, pid: int | None) -> 
         )
 
 
-def allow(name: str, bundle_id: str | None = None, by: str = "") -> dict[str, Any]:
+def allow(name: str, bundle_id: str | None = None, by: str = "", minutes: float | None = None) -> dict[str, Any]:
+    """Add an app to the allow list. ``minutes`` makes it a timed grant that stops working by itself; without it the
+    entry stands until the owner removes it. Granting again renews a timed grant and never makes it permanent."""
     name = (name or "").strip()
+    expires_at = None
+    if minutes is not None:
+        try:
+            length = float(minutes)
+        except (TypeError, ValueError):
+            raise AppDriverError("invalid", "minutes must be a number") from None
+        if not 1 <= length <= MAX_GRANT_MINUTES:
+            raise AppDriverError("invalid", f"a grant lasts between 1 and {MAX_GRANT_MINUTES} minutes")
+        expires_at = time.time() + length * 60
     bundle_id = (bundle_id or "").strip() or None
     if not name and not bundle_id:
         raise AppDriverError("invalid", "an app name or bundle id is required")
@@ -185,14 +222,18 @@ def allow(name: str, bundle_id: str | None = None, by: str = "") -> dict[str, An
     if reason:
         raise AppDriverError("denied", f"{name or bundle_id} cannot be allowed: {reason}.")
     with _lock:
-        apps = _read()
+        apps = _live(_read())  # expired grants are dropped whenever the file is next written
         if any(_matches(e, name, bundle_id) for e in apps):
             entry = next(e for e in apps if _matches(e, name, bundle_id))
             if bundle_id and not entry.get("bundle_id"):
                 entry["bundle_id"] = bundle_id
-                _write(apps)
+            if entry.get("expires_at") is not None:  # a standing entry stays standing; a timed one is renewed or kept
+                entry["expires_at"] = expires_at if expires_at is not None else entry["expires_at"]
+            _write(apps)
             return dict(entry)
         entry = {"name": name or bundle_id, "bundle_id": bundle_id, "added_at": time.time(), "added_by": by or "owner"}
+        if expires_at is not None:
+            entry["expires_at"] = expires_at
         apps.append(entry)
         _write(apps)
         return dict(entry)

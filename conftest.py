@@ -62,3 +62,43 @@ def _llm_backend_isolated(monkeypatch):
     # machine's real credentials happened to leave is_configured() as.
     for _key in ("NVIDIA_API_KEY", "DEEPSEEK_API_KEY", "FREEBUFF_DEEPSEEK_API_KEY", "CODEX_API_KEY", "OPENAI_API_KEY"):
         monkeypatch.delenv(_key, raising=False)
+
+
+# ---- tests that need something a hosted CI runner does not have (finding 217) -------------------------------------
+# Each is skipped with the reason named, and only when the thing is really missing, so a developer's Mac runs them all.
+
+_NEEDS_SEATBELT = (
+    "test_nodes.py::TestComputeRole", "test_nodes.py::test_every_job_records_the_environment_it_ran_on",
+    "test_research_experiments.py", "test_research_hypotheses.py::test_a_designed_experiment_runs",
+    "test_research_hypotheses.py::test_without_a_null_value", "test_fix_FI2_pipeline.py::test_design_and_run_ignores",
+    "test_general_roster.py::TestDevCoding::test_run_python_", "test_general_roster.py::TestComputeIsThisMac",
+)
+_NEEDS_AUDIO = ("test_wakeword.py::TestCapabilityProbes",)
+_NEEDS_INSTALLED_HELPER = ("test_security_lockdown.py::TestHelperOnlyWritesBlocks::test_install_location_is_root_owned",
+                           "test_security_lockdown.py::TestAppEnforcer::test_a_blocked_app_is_closed")
+
+
+def _audio_available() -> bool:
+    try:
+        import sounddevice
+
+        sounddevice.query_devices()
+        return True
+    except Exception:  # noqa: BLE001 - any failure to open the audio layer means no audio here
+        return False
+
+
+def pytest_collection_modifyitems(config, items):  # noqa: ARG001
+    import shutil
+
+    missing: list[tuple[tuple[str, ...], pytest.MarkDecorator]] = []
+    if shutil.which("sandbox-exec") is None:
+        missing.append((_NEEDS_SEATBELT, pytest.mark.skip(reason="needs macOS sandbox-exec (Seatbelt), which this machine lacks")))
+    if not os.path.exists("/Library/PrivilegedHelperTools"):
+        missing.append((_NEEDS_INSTALLED_HELPER, pytest.mark.skip(reason="needs the installed privileged helper of a real Mac")))
+    if any(any(k in it.nodeid for k in _NEEDS_AUDIO) for it in items) and not _audio_available():
+        missing.append((_NEEDS_AUDIO, pytest.mark.skip(reason="needs an audio device, which this machine lacks")))
+    for item in items:
+        for keys, mark in missing:
+            if any(k in item.nodeid for k in keys):
+                item.add_marker(mark)

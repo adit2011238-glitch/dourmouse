@@ -62,6 +62,12 @@ jobs:
           pip install -r requirements-desktop.txt  # tray tests need pystray + Pillow
           pip install -r requirements-voice.txt  # wakeword tests need openwakeword + sounddevice
           if [ "$RUNNER_OS" = "Linux" ]; then pip install --no-deps openwakeword==0.6.0; fi  # see requirements-voice.txt
+      - name: Repo .venv for the Electron shell tests
+        if: runner.os != 'Windows'
+        # electron/main.js starts the server from <repo>/.venv/bin/python; the runner has no venv, so link it.
+        run: |
+          mkdir -p .venv/bin
+          ln -sf "$(python -c 'import sys; print(sys.executable)')" .venv/bin/python
       - name: Run the suite
         env:
           PYTHONIOENCODING: utf-8

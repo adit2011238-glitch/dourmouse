@@ -420,6 +420,31 @@ class OfficeLogger:
         return {"run_id": run_id, "branches": sorted(branches.values(), key=lambda x: x["index"] or 0),
                 "lines": lines[:max_lines], "truncated": len(lines) > max_lines}
 
+    def recent_runs(self, limit: int = 8) -> list[dict[str, Any]]:
+        """B-014: the latest top-level runs (a Home ask, a chat turn), newest first, each with the agent that
+        answered, how many tools it called and the start of its answer. An ask answered without any agent tool
+        used to leave Activity and the Floor looking as if nothing had happened."""
+        self._flush_deltas()
+        limit = max(1, min(int(limit), 50))
+        with self._lock, self._conn() as conn:
+            heads = conn.execute(
+                "SELECT call_id, MIN(agent), MAX(ts) AS ended FROM agent_events "
+                "WHERE (depth IS NULL OR depth = 0) AND call_id != '' GROUP BY call_id ORDER BY ended DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            out = []
+            for call_id, agent, ended in heads:
+                tools = conn.execute(
+                    "SELECT COUNT(*) FROM agent_events WHERE call_id=? AND type='tool_use'", (call_id,)
+                ).fetchone()[0]
+                last = conn.execute(
+                    "SELECT text FROM agent_events WHERE call_id=? AND type IN ('assistant_text','assistant_delta') "
+                    "AND text != '' ORDER BY id DESC LIMIT 1", (call_id,)
+                ).fetchone()
+                out.append({"call_id": call_id, "agent": agent, "at": ended, "tools": tools,
+                            "answer": (last[0] if last else "")[:160]})
+        return out
+
     def transcript(
         self, *, agent: str | None = None, call_id: str | None = None, limit: int = 200
     ) -> list[dict[str, Any]]:

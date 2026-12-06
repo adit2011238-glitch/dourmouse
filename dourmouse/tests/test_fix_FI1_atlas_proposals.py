@@ -251,7 +251,8 @@ def test_workspace_root_is_the_config_workspace(monkeypatch):
     monkeypatch.delenv("DOURMOUSE_WORKSPACE", raising=False)
     root = ap._workspace_root()
     assert root == config.workspace_dir()
-    assert root.parent.name != "dourmouse"  # not the package-internal tree
+    package = Path(config.__file__).resolve().parent
+    assert package != root and package not in root.parents  # not the package-internal tree
 
 
 def test_workspace_root_honours_the_env(monkeypatch, tmp_path):

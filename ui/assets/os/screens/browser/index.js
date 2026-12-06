@@ -502,6 +502,36 @@ export default {
       regionKey = '';
     }
 
+    /* B-039: the proxied page tells this window it drew (a one-line ping from the page the server serves). A window
+       that blocks sandboxed frames shows a blank white area and still fires "load", so without the ping the user gets
+       no page and no reason. When it does not come, the server is asked once what it served and the reason is shown. */
+    const PING_WAIT_MS = 4000;
+    let pingTimer = 0;
+    let pinged = false;
+    function onFramePing(ev) {
+      if (!frameEl || ev.source !== frameEl.contentWindow) return;
+      if (!ev.data || ev.data.dourmouse !== 'proxy-loaded') return;
+      pinged = true;
+      clearTimeout(pingTimer);
+    }
+    window.addEventListener('message', onFramePing);
+    async function explainBlankFrame(src) {
+      if (disposed || pinged || !frameEl || frameEl.src !== new URL(src, location.href).href) return;
+      let reason = '';
+      try {
+        const res = await fetch(src, { credentials: 'same-origin' });
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        doc.querySelectorAll('script,style').forEach((n) => n.remove());
+        const first = doc.body && (doc.body.querySelector('p') || doc.body);
+        reason = String((first && first.textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+      } catch (_err) {
+        reason = '';
+      }
+      if (disposed || pinged) return;
+      const refused = /^(Couldn't load|Refused|Could not)/i.test(reason);
+      note(refused ? reason : 'The server fetched this page, but this window did not draw it. Some windows block embedded pages from other sites. Use Open EXTERNALLY to see it.', 'error');
+    }
+
     function loadFrame(src, proxied) {
       if (!frameEl) {
         frameEl = document.createElement('iframe');
@@ -518,6 +548,9 @@ export default {
       }
       frameProxied = proxied;
       frameLoading = true;
+      pinged = false;
+      clearTimeout(pingTimer);
+      if (proxied) pingTimer = setTimeout(() => explainBlankFrame(src), PING_WAIT_MS);
       frameEl.src = src;
       paint();
     }
@@ -1372,6 +1405,8 @@ export default {
       ro.disconnect();
       mo.disconnect();
       bodyEl.removeEventListener('scroll', schedule);
+      window.removeEventListener('message', onFramePing);
+      clearTimeout(pingTimer);
       if (typeof offPane === 'function') offPane();
       offPane = null;
       /* A BrowserView left visible after leaving this screen is a defect. */

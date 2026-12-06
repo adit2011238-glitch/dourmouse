@@ -913,6 +913,90 @@ def _call_with_retry_inner(
     )
 
 
+#: B-006, B-013: wording that says work was carried out ("saved to", "I sent", "created", "done"). A plain answer,
+#: a refusal or a question back has none of it.
+_COMPLETION_CLAIM_RE = re.compile(
+    r"\b(saved|sent|created|wrote|written|opened|deleted|removed|installed|updated|added|moved|renamed|scheduled|"
+    r"booked|posted|uploaded|downloaded|completed|finished|done|executed|ran|generated|exported|emailed|archived)\b",
+    re.IGNORECASE,
+)
+
+
+def _claims_finished_work(text: str) -> bool:
+    return bool(_COMPLETION_CLAIM_RE.search(text or ""))
+
+
+def _backend_unavailable(exc: BaseException) -> bool:
+    """True when the provider refused outright and no retry will change that: billing (402), a rejected key
+    (401) or a forbidden account (403). B-001, B-015: Ollama Cloud answering 402 used to end the turn there."""
+    status = getattr(exc, "code", None)
+    if not isinstance(status, int):
+        status = getattr(exc, "status_code", None)
+    if status in (401, 402, 403):
+        return True
+    text = str(exc).lower()
+    return "payment required" in text or "http error 402" in text
+
+
+def _new_claude_fallback_client() -> Any:
+    return ClaudeCliClient(tab="backend-fallback")
+
+
+def _new_gemini_fallback_client() -> Any:
+    return GeminiClient()
+
+
+def _fallback_backends(current: Any) -> list[tuple[str, Any, str]]:
+    """The other backends this machine can answer with, in the order they are tried: the Claude CLI (only when
+    Claude mode is on and the CLI is signed in, so the owner's choice to turn it off is kept), then Gemini
+    (only with a key). A backend the turn is already using is left out. Off when DOURMOUSE_FALLBACK_DISABLED=1,
+    the switch the test suite sets and the existing backend fallback already honours."""
+    if os.environ.get("DOURMOUSE_FALLBACK_DISABLED", "").strip().lower() in ("1", "true", "yes", "on"):
+        return []
+    out: list[tuple[str, Any, str]] = []
+    if not isinstance(current, ClaudeCliClient) and _orchestrator_backend_mode() in ("split", "claude", "claude_cli"):
+        from dourmouse import code_backends
+
+        if code_backends.claude_cli_signed_in() is True:
+            out.append(("Claude CLI", _new_claude_fallback_client(), "claude-sonnet-5 (CLI)"))
+    if not isinstance(current, GeminiClient):
+        from dourmouse import gemini_backend
+
+        if gemini_backend.gemini_configured():
+            out.append(("Gemini", _new_gemini_fallback_client(), gemini_backend.GEMINI_DEFAULT_MODEL))
+    return out
+
+
+def _answer_from_fallback(
+    current: Any, exc: BaseException, *, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+    call_log: list[dict[str, Any]] | None, on_delta: Callable[[str], None] | None,
+    on_thinking: Callable[[str], None] | None,
+) -> Any | None:
+    """The first fallback backend's real answer to this call, or None when there is none to try or every one
+    failed (the caller then raises the original error, so nothing is hidden). The answer carries
+    ``dourmouse_backend_fallback`` so the turn can say who answered and why."""
+    for label, client, model in _fallback_backends(current):
+        reason = f"{type(exc).__name__}: {str(exc)[:160]}"
+        if call_log is not None:
+            call_log.append({"model": model, "attempt": "backend_fallback", "backend": label, "reason": reason})
+        try:
+            _record_openai_egress(client, model, messages)
+            if on_delta is not None:
+                response = _stream_completion(client, model, messages, tools, None, on_delta, on_thinking)
+            else:
+                response = client.chat.completions.create(
+                    model=model, messages=messages, tools=tools, tool_choice="auto", max_tokens=_default_max_tokens(),
+                )
+        except Exception:  # noqa: BLE001 - try the next backend; the original error is raised if none answers
+            continue
+        text = str(getattr(response.choices[0].message, "content", "") or "")
+        if text.startswith(("CLAUDE ORCHESTRATOR (reported honestly)", "GEMINI (reported honestly)")):
+            continue  # that backend failed too: its own error line is not an answer
+        response.choices[0].message.dourmouse_backend_fallback = {"backend": label, "model": model, "reason": reason}
+        return response
+    return None
+
+
 def _call_with_retry_inner_impl(
     client: Any,
     *,
@@ -1004,6 +1088,13 @@ def _call_with_retry_inner_impl(
         except Exception as exc:  # noqa: BLE001 - inspect then decide
             last_exc = exc
             if not _is_transient_error(exc):
+                if _backend_unavailable(exc) and not shown_anything:
+                    answered = _answer_from_fallback(
+                        client, exc, messages=messages, tools=tools, call_log=call_log,
+                        on_delta=stream_on_delta, on_thinking=stream_on_thinking,
+                    )
+                    if answered is not None:
+                        return answered
                 raise
             if shown_anything:
                 raise
@@ -1025,6 +1116,13 @@ def _call_with_retry_inner_impl(
             f"RATE LIMITED: every {label} account is cooling down after a rate limit, and Dourmouse does not fall "
             "back to a model on this Mac. Try again in a few minutes, or add another account key in SETTINGS."
         ) from last_exc
+    if not shown_anything and last_exc is not None:
+        answered = _answer_from_fallback(
+            client, last_exc, messages=messages, tools=tools, call_log=call_log,
+            on_delta=stream_on_delta, on_thinking=stream_on_thinking,
+        )
+        if answered is not None:
+            return answered
     if fallback and fallback != model:
         if call_log is not None:
             call_log.append({"model": fallback, "attempt": "fallback"})
@@ -5872,6 +5970,17 @@ def _run_dispatch_loop(
             if restorer is not None:
                 restorer.finish()
         message = response.choices[0].message
+        _switched = getattr(message, "dourmouse_backend_fallback", None)
+        if _switched and ctx.depth == 0:
+            # B-001, B-015: say plainly that another backend answered and why, in the model line and in the log.
+            _emit_event(
+                event_sink,
+                {
+                    "type": "brain", "model": f"{_switched['model']} (fallback: {_switched['reason'][:80]})",
+                    "escalated": False, "backend": _switched["backend"], "local": False,
+                },
+                ctx=ctx,
+            )
 
         # Real fix for a live-reproduced Grounded Mode false positive:
         # ClaudeCliClient's own tool calls run over MCP inside a SEPARATE
@@ -6009,6 +6118,11 @@ def _run_dispatch_loop(
             # (Rule 2.2: no fabricated success).
             if plan:
                 missing = _missing_plan_steps()
+                # B-006, B-013: a turn that used no tool at all and whose answer claims no finished work is a plain
+                # reply (an answer, a refusal, a question back), not a skipped step. Flagging it put a false alarm
+                # in "Needs you" and an unwanted note on a correct answer.
+                if missing and tools_used == 0 and not _claims_finished_work(text):
+                    missing = []
                 if missing:
                     # Soft wording: "not executed via tools" — a knowledge
                     # step answered without a tool (e.g. "tell me the file

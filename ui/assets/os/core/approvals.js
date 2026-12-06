@@ -32,9 +32,11 @@ export function createApprovals({ api, scope }) {
     }
   });
 
-  async function confirm(id, approved) {
+  /* The confirmation can only be resolved through the tab whose request opened it. A Home quick ask runs on its
+     own "quick:<id>" tab, so the decision must name that tab, not the screen's default one (B-024, B-038). */
+  async function confirm(id, approved, tabId) {
     try {
-      return await api.post('/api/confirm', { id, approved: Boolean(approved), tab_id: scope.tabId() });
+      return await api.post('/api/confirm', { id, approved: Boolean(approved), tab_id: tabId || scope.tabId() });
     } catch (err) {
       if (err instanceof ApiError && err.body && err.body.ok === false && !err.body.error) {
         throw new ApiError('That approval is no longer pending on the server. It may have timed out or been answered already.', {
@@ -56,7 +58,7 @@ export function createApprovals({ api, scope }) {
 
   const approvals = {
     /* Records a confirmation_requested event for a screen's thread. */
-    add(key, evt) {
+    add(key, evt, tabId) {
       if (!evt || !evt.id) return null;
       const existing = byId.get(evt.id);
       if (existing) return existing;
@@ -69,6 +71,7 @@ export function createApprovals({ api, scope }) {
         risk: evt.risk === 'low' ? 'low' : 'high',
         autonomous: Boolean(evt.autonomous),
         email: isEmailSendPrompt(evt.prompt),
+        tabId: tabId || '',
         state: 'pending',
         error: '',
         busy: false,
@@ -95,7 +98,7 @@ export function createApprovals({ api, scope }) {
       entry.error = '';
       emit(entry);
       try {
-        await confirm(id, approved);
+        await confirm(id, approved, entry.tabId);
         entry.state = approved ? 'approved' : 'declined';
         if (pendingByKey.get(entry.key) === entry) pendingByKey.delete(entry.key);
         return true;

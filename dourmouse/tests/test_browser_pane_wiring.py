@@ -198,6 +198,12 @@ class TestCheckEndpoint:
         assert seen["url"] == "https://www.google.com"
 
 
+def browser_pane_load_ping() -> bytes:
+    from dourmouse.browser_pane import LOAD_PING
+
+    return LOAD_PING
+
+
 class TestProxyEndpoint:
     """GET /api/browser-pane/proxy — the real fix for sites that block
     framing (not just check_frameable()'s honest detection of it)."""
@@ -234,7 +240,7 @@ class TestProxyEndpoint:
         conn.close()
         assert resp.status == 200
         assert seen["url"] == "https://www.google.com"
-        assert body == b"<html><head><base href='x'></head></html>"
+        assert body == b"<html><head><base href='x'></head></html>" + browser_pane_load_ping()  # B-039: the ping ends it
         assert "text/html" in headers["Content-Type"]
         # The whole point: this response must carry no framing-blocking
         # header of its own, however the real upstream site was blocking it.

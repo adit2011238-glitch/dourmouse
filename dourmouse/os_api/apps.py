@@ -64,7 +64,8 @@ def allowed(req: Request) -> tuple[int, dict[str, Any]]:
 
 @route("POST", "/api/os/apps/allow")
 def allow(req: Request) -> tuple[int, dict[str, Any]]:
-    """Body ``{app}`` (name or bundle id) and optional ``{bundle_id}``. If the
+    """Body ``{app}`` (name or bundle id), optional ``{bundle_id}`` and optional ``{minutes}`` (a grant that ends by
+    itself; without it the app stays allowed until removed). If the
     app is running, its real bundle id is recorded so a renamed impostor does
     not inherit the grant."""
     from dourmouse import app_driver
@@ -88,10 +89,13 @@ def allow(req: Request) -> tuple[int, dict[str, Any]]:
         if wanted & {v for v in (running_name, running_bundle) if v}:
             name, bundle_id = str(running.get("name") or name), str(running.get("bundle_id") or "") or bundle_id
             break
-    entry = _call(app_driver.allow, name, bundle_id, by=_actor(req))
+    minutes = req.body.get("minutes")
+    if minutes is not None and (isinstance(minutes, bool) or not isinstance(minutes, (int, float))):
+        raise ApiError(400, "minutes must be a number")
+    entry = _call(app_driver.allow, name, bundle_id, by=_actor(req), minutes=minutes)
     from dourmouse.app_driver import safety
 
-    safety.audit("executed", "allow", {"app": name, "bundle_id": bundle_id}, _actor(req), app=entry.get("name"))
+    safety.audit("executed", "allow", {"app": name, "bundle_id": bundle_id, "minutes": minutes}, _actor(req), app=entry.get("name"))
     return 200, {"ok": True, "entry": entry, "allowed": app_driver.list_allowed(), "note": note}
 
 

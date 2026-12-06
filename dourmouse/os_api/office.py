@@ -227,8 +227,29 @@ def _feeds(tracked: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda f: f.get("at") or "", reverse=True)
 
 
-def build_activity(snapshot: dict[str, Any], meetings: list[dict[str, Any]]) -> dict[str, Any]:
-    """Lanes only for real runs: a skill that is computing or waiting for approval and holds a call id."""
+def _job_lanes(columns: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """B-027: a job on the Jobs board that is running, or waiting on the owner, is a live run, so Activity shows
+    it as a lane too. It used to say "Nothing is running" while a research job and a goal were mid-step."""
+    from dourmouse.agent_profiles import get_profile
+
+    lanes: list[dict[str, Any]] = []
+    for column, status in (("running", "computing"), ("needs_you", "auth")):
+        for job in columns.get(column) or []:
+            owner = _agent_of(job.get("owner") or "") or ""
+            profile = get_profile(owner) if owner else None
+            total, done = job.get("steps_total") or 0, job.get("steps_done") or 0
+            lanes.append({
+                "call_id": f"job:{job.get('id')}", "agent": owner or "jobs", "agent_name": profile.name if profile else "Job",
+                "skill": "", "status": status, "tool": None, "at": job.get("updated_at"),
+                "label": f"{job.get('title') or 'A job'}" + (f" ({done} of {total} steps)" if total else ""),
+            })
+    return lanes
+
+
+def build_activity(snapshot: dict[str, Any], meetings: list[dict[str, Any]],
+                   columns: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+    """Lanes only for real runs: a skill that is computing or waiting for approval and holds a call id, and a job
+    on the Jobs board that is running or waiting on the owner."""
     from dourmouse.agent_profiles import PROFILES, SKILL_TO_AGENT, get_profile
 
     lanes: list[dict[str, Any]] = []
@@ -245,6 +266,7 @@ def build_activity(snapshot: dict[str, Any], meetings: list[dict[str, Any]]) -> 
                 "call_id": call_id, "agent": agent or skill, "agent_name": profile.name if profile else skill, "skill": skill,
                 "status": t["status"], "tool": last.get("tool") if mine else None, "at": last.get("at") if mine else None,
             })
+    lanes.extend(_job_lanes(columns or {}))
     names: dict[str, str] = {}
     for profile in PROFILES:
         for skill in _skills(profile):
@@ -256,11 +278,13 @@ def build_activity(snapshot: dict[str, Any], meetings: list[dict[str, Any]]) -> 
 def floor(req: Request) -> tuple[int, dict[str, Any]]:
     log = getattr(req.server, "office_log", None)
     messages = log.recent_messages(60) if log is not None else []
-    return 200, {"ok": True, **build_floor(req.server.tracker.snapshot(), _jobs_columns(), messages)}
+    runs = log.recent_runs(8) if log is not None else []
+    return 200, {"ok": True, **build_floor(req.server.tracker.snapshot(), _jobs_columns(), messages), "runs": runs}
 
 
 @route("GET", "/api/os/office/activity")
 def activity(req: Request) -> tuple[int, dict[str, Any]]:
     log = getattr(req.server, "office_log", None)
     meetings = log.recent_meetings(8) if log is not None else []
-    return 200, {"ok": True, **build_activity(req.server.tracker.snapshot(), meetings)}
+    runs = log.recent_runs(8) if log is not None else []
+    return 200, {"ok": True, **build_activity(req.server.tracker.snapshot(), meetings, _jobs_columns()), "runs": runs}
