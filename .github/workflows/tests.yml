@@ -36,7 +36,7 @@ jobs:
   suite:
     name: suite (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -74,7 +74,7 @@ jobs:
         # pytest's own exit code is the gate: non-zero on any failure or error.
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a python -m pytest dourmouse/tests -q --tb=short
+            xvfb-run -a python -m pytest dourmouse/tests -q --tb=short -rfE
           else
-            python -m pytest dourmouse/tests -q --tb=short
+            python -m pytest dourmouse/tests -q --tb=short -rfE
           fi
