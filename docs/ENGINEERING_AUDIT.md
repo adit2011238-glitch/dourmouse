@@ -6495,3 +6495,15 @@ Verification. 3 new tests (described screen is scrubbed, same gate as a snapshot
 Honest limits. The screenshot goes to the cloud model, so a screen with private content leaves the Mac (allowed apps only, owner's choice to allow them). Unlocking is not built: the owner has not yet chosen between no lock, Smart Lock, or a Keychain PIN entered by code. Wake works over ADB; powering on a fully-off phone does not, and was not tested. A full run of the whole agent loop against a real app (open Instagram, reach a page) is not done.
 
 Also recorded: the last full-suite run (before findings 226 and 227 landed) had 5 failures: `test_fix_FW_os_api` x3 (allow by bundle id and by name), `test_daily_use_fixes` browser frame test, `test_planner` plan event. None are in phone files; the FW_os_api and browser ones touch files another thread was editing.
+
+### Finding #229 (2026-12-07, medium, feature): App recipes for Mac apps (PL-11, B3)
+
+What was missing. Driving a Mac app meant reading its controls and clicking, which is slow and fragile for common jobs.
+
+What changed. `dourmouse/app_driver/recipes.py` holds 13 fixed recipes: add and search notes, add and list reminders, list today's events and add an event, what is playing and play, pause or skip, show a file in Finder, open a file in Preview, an unsent Mail draft, an unsent Messages compose window. The model picks a recipe and its arguments; every argument reaches the script as data (`argv`), never as script text. Each recipe needs the app on the owner's allow list, is stopped by the kill switch, scrubs typed text and output for secrets, and limits paths to the home folder outside key folders. Three tools: `app_recipe_list` and `app_recipe_look` (read-only recipes, no prompt) and `app_recipe_act` (changing recipes, asks first). `GET /api/os/apps/recipes` lists them for the Apps screen. Nothing sends, deletes or pays.
+
+Naming lesson. A tool named `app_recipe_run` took routing from the system agent (`test_system_access`), and a description with "messages" took it from the messenger agent. The tools are `app_recipe_act` and `app_recipe_look`, with descriptions that avoid those words.
+
+Verification. `test_app_recipes.py` (14 tests: allow list, kill switch, argument injection, dry run, paths, drafts never sent, gating). Full local suite 11035 passed before the rename; the 3 failures it showed are fixed and the routing, roster and agent tests pass (1293).
+
+Honest limits. Recipes were not run against the real apps: the scripts are tested for what they pass and refuse, not for what Notes, Calendar or Mail do with them, and Automation permission per app has not been granted. That live check needs the owner at the Mac. Open for PL-11: strip countdown and grant sheet, screen capture fallback, the 25-task benchmark, task log.

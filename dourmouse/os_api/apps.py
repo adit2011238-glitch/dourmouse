@@ -49,6 +49,14 @@ def status(req: Request) -> tuple[int, dict[str, Any]]:
     return 200, {"ok": True, **_call(app_driver.status)}
 
 
+@route("GET", "/api/os/apps/recipes")
+def recipe_catalog(req: Request) -> tuple[int, dict[str, Any]]:
+    """Every recipe, its app, whether it only reads, and whether the owner has allowed the app yet."""
+    from dourmouse.app_driver import recipes
+
+    return 200, {"ok": True, "recipes": recipes.catalog()}
+
+
 @route("GET", "/api/os/apps/allowed")
 def allowed(req: Request) -> tuple[int, dict[str, Any]]:
     from dourmouse import app_driver

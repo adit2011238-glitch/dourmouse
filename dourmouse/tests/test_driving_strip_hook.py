@@ -119,6 +119,7 @@ class TestOwnerRoutesAreUnchanged:
         assert mounted == sorted([
             "/api/os/apps/status", "/api/os/apps/allowed", "/api/os/apps/allow", "/api/os/apps/deny",
             "/api/os/apps/kill", "/api/os/apps/resume", "/api/os/apps/snapshot", "/api/os/apps/act",
+            "/api/os/apps/recipes",
         ])
 
 

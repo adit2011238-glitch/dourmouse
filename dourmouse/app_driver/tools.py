@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from . import driver, safety
+from . import driver, recipes, safety
 from .errors import AppDriverError
 
 ACTOR = "model"
@@ -128,11 +128,41 @@ def _press_tool(arguments: dict[str, Any]) -> str:
     return result["detail"] if result.get("dry_run") else f"DONE: {result['detail']}"
 
 
+def _recipe_list_tool(arguments: dict[str, Any]) -> str:
+    rows = recipes.catalog()
+    lines = [
+        f"{r['key']} [{r['kind']}{'' if r['app_allowed'] else ', app not allowed yet'}] {r['summary']} "
+        f"args: {', '.join(r['params']) or 'none'}"
+        for r in rows
+    ]
+    return "RECIPES (a recipe is a fixed, safe action; prefer one over clicking):\n" + "\n".join(lines)
+
+
+def _recipe(want: str):
+    def run(arguments: dict[str, Any]) -> str:
+        result = recipes.run(str(arguments.get("recipe") or ""), arguments.get("arguments") or {}, want=want,
+                             dry_run=_dry_run(arguments), actor=ACTOR)
+        if result.get("dry_run"):
+            return result["detail"]
+        return f"DONE: {result['detail']}" + (f"\n{result['output']}" if result.get("output") else "")
+
+    return run
+
+
 def _target_props() -> dict[str, Any]:
     return {
         "snapshot_id": {"type": "string", "description": "From app_driver_snapshot."},
         "element_id": {"type": "string", "description": "An element id from that snapshot, like 0.3.1."},
     }
+
+
+def _recipe_prompt(a: dict[str, Any]) -> str:
+    try:
+        recipe = recipes.RECIPES[str(a.get("recipe") or "")]
+        _, what = recipe.build(dict(a.get("arguments") or {}))
+        return f"Let the model {what}?"
+    except Exception:  # noqa: BLE001 - a bad argument is refused when it runs; the prompt still names the recipe
+        return f"Let the model run the recipe {a.get('recipe', '?')}?"
 
 
 def build_app_driver_tools() -> list[Any]:
@@ -176,6 +206,46 @@ def build_app_driver_tools() -> list[Any]:
             description="Engage the kill switch: stop all app driving at once. Only the owner can resume it.",
             parameters={"type": "object", "properties": {"reason": {"type": "string"}}},
             handler=_guard(_stop_tool),
+        ),
+        ToolSpec(
+            name="app_recipe_list",
+            description=(
+                "List the recipes: fixed, safe actions for common Mac apps that need no clicking, with "
+                "their arguments and whether the owner has allowed the app. Check it before driving an "
+                "app by clicks: if a recipe does the job, use app_recipe_look or app_recipe_act."
+            ),
+            parameters={"type": "object", "properties": {}},
+            handler=_guard(_recipe_list_tool),
+        ),
+        ToolSpec(
+            name="app_recipe_look",
+            description=(
+                "Run a read-only recipe (it only looks and changes nothing), for example "
+                "recipe='calendar.today'. Needs the app on the owner's allow list. Answers are "
+                "scrubbed of secrets."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {"recipe": {"type": "string"}, "arguments": {"type": "object", "default": {}}},
+                "required": ["recipe"],
+            },
+            handler=_guard(_recipe("read")),
+        ),
+        ToolSpec(
+            name="app_recipe_act",
+            description=(
+                "Run a recipe that changes something, for example recipe='reminders.add' with "
+                "arguments {title, due}. A draft is only opened, never sent; nothing here "
+                "sends, deletes or pays. Asks the owner first."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {"recipe": {"type": "string"}, "arguments": {"type": "object", "default": {}}, "dry_run": _DRY_RUN_PROP},
+                "required": ["recipe"],
+            },
+            handler=_guard(_recipe("write")),
+            permission=gated,
+            confirm_prompt=lambda a: _recipe_prompt(a),
         ),
         ToolSpec(
             name="app_driver_click",
@@ -256,4 +326,4 @@ def build_app_driver_tools() -> list[Any]:
 
 
 #: Names the main thread adds to its confirmation bookkeeping, if it keeps one.
-CONFIRMATION_TOOL_NAMES = ("app_driver_click", "app_driver_type", "app_driver_press_key", "app_driver_scroll")
+CONFIRMATION_TOOL_NAMES = ("app_recipe_act", "app_driver_click", "app_driver_type", "app_driver_press_key", "app_driver_scroll")

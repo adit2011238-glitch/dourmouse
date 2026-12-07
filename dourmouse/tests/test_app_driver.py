@@ -457,10 +457,11 @@ class TestTools:
 
         specs = {s.name: s for s in tools.build_app_driver_tools()}
         assert set(specs) == {"app_driver_status", "app_driver_snapshot", "app_driver_stop", "app_driver_click",
-                              "app_driver_type", "app_driver_press_key", "app_driver_scroll"}
+                              "app_driver_type", "app_driver_press_key", "app_driver_scroll",
+                              "app_recipe_list", "app_recipe_look", "app_recipe_act"}
         for name in tools.CONFIRMATION_TOOL_NAMES:
             assert specs[name].permission is Permission.REQUIRES_CONFIRMATION and specs[name].confirm_prompt
-        for name in ("app_driver_status", "app_driver_snapshot", "app_driver_stop"):
+        for name in ("app_driver_status", "app_driver_snapshot", "app_driver_stop", "app_recipe_list", "app_recipe_look"):
             assert specs[name].permission is Permission.REGULAR
         assert not any(w in " ".join(specs) for w in ("allow", "resume", "deny"))
 

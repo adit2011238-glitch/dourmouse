@@ -519,6 +519,7 @@ class TestRosterShape:
             "app_driver_type",
             "app_driver_press_key",
             "app_driver_scroll",
+            "app_recipe_act",
             "phone_driver_open",
             "phone_driver_tap",
             "phone_driver_type",
