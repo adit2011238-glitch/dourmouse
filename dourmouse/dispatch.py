@@ -928,14 +928,14 @@ def _claims_finished_work(text: str) -> bool:
 
 def _backend_unavailable(exc: BaseException) -> bool:
     """True when the provider refused outright and no retry will change that: billing (402), a rejected key
-    (401) or a forbidden account (403). B-001, B-015: Ollama Cloud answering 402 used to end the turn there."""
+    (401), a forbidden account (403) or a model this backend does not have (404). B-001, B-015: Ollama Cloud answering 402 used to end the turn there."""
     status = getattr(exc, "code", None)
     if not isinstance(status, int):
         status = getattr(exc, "status_code", None)
-    if status in (401, 402, 403):
+    if status in (401, 402, 403, 404):
         return True
     text = str(exc).lower()
-    return "payment required" in text or "http error 402" in text
+    return "payment required" in text or "http error 402" in text or "http error 404" in text
 
 
 def _new_claude_fallback_client() -> Any:
@@ -975,6 +975,7 @@ def _answer_from_fallback(
     """The first fallback backend's real answer to this call, or None when there is none to try or every one
     failed (the caller then raises the original error, so nothing is hidden). The answer carries
     ``dourmouse_backend_fallback`` so the turn can say who answered and why."""
+    last_transient: BaseException | None = None
     for label, client, model in _fallback_backends(current):
         reason = f"{type(exc).__name__}: {str(exc)[:160]}"
         if call_log is not None:
@@ -987,14 +988,28 @@ def _answer_from_fallback(
                 response = client.chat.completions.create(
                     model=model, messages=messages, tools=tools, tool_choice="auto", max_tokens=_default_max_tokens(),
                 )
-        except Exception:  # noqa: BLE001 - try the next backend; the original error is raised if none answers
+        except Exception as fb_exc:  # noqa: BLE001 - try the next backend; the original error is raised if none answers
+            if _is_transient_error(fb_exc):
+                last_transient = fb_exc
             continue
         text = str(getattr(response.choices[0].message, "content", "") or "")
         if text.startswith(("CLAUDE ORCHESTRATOR (reported honestly)", "GEMINI (reported honestly)")):
+            if _looks_like_network_failure(text):
+                last_transient = ConnectionError(text[:300])
             continue  # that backend failed too: its own error line is not an answer
         response.choices[0].message.dourmouse_backend_fallback = {"backend": label, "model": model, "reason": reason}
         return response
+    if last_transient is not None:
+        # B-020: every other backend failed because the network is down. That is the real cause (the first error
+        # was only a backend that could not answer), and it is the one the goal runtime knows how to wait out.
+        raise last_transient from exc
     return None
+
+
+def _looks_like_network_failure(text: str) -> bool:
+    low = text.lower()
+    return any(m in low for m in ("connection refused", "connection reset", "timed out", "name or service not known",
+                                  "nodename nor servname", "network is unreachable", "temporary failure in name"))
 
 
 def _call_with_retry_inner_impl(

@@ -421,3 +421,23 @@ class TestTransientCauseIsNotMaskedByFallbackModelB020:
 
         with pytest.raises(ConnectionRefusedError):
             dispatch._call_with_retry_inner_impl(_Client(), model="main", messages=[], tools=[], config=_Cfg())
+
+
+class TestEveryBackendDownIsReportedAsTheNetworkB020:
+    def test_fallbacks_that_fail_on_the_network_surface_that_error(self, monkeypatch):
+        from dourmouse import dispatch
+
+        class _Boom:
+            class chat:  # noqa: N801
+                class completions:  # noqa: N801
+                    @staticmethod
+                    def create(**kw):
+                        raise ConnectionRefusedError("Connection refused")
+
+        monkeypatch.setattr(dispatch, "_fallback_backends", lambda current: [("Gemini", _Boom(), "m")])
+        monkeypatch.setattr(dispatch, "_record_openai_egress", lambda *a, **k: None)
+        with pytest.raises(ConnectionRefusedError):
+            dispatch._answer_from_fallback(
+                object(), RuntimeError("HTTP Error 404: Not Found"), messages=[], tools=[], call_log=None,
+                on_delta=None, on_thinking=None,
+            )
