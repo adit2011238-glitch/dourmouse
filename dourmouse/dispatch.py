@@ -4042,6 +4042,17 @@ def _with_history(messages: list[dict[str, Any]], last_user: str) -> str:
             + "\n".join(reversed(lines)) + "\n\nThe owner's new message:\n" + last_user)
 
 
+def _standing_instructions(messages: list[dict[str, Any]]) -> str:
+    """The system messages added to this conversation (a project's instructions and seed, skill notes, routing
+    reminders). The first one is Dourmouse's own base prompt, which the CLI framing replaces; the rest were being
+    dropped, so a project's instructions had no effect on the Claude route (B-044)."""
+    first = next((i for i, m in enumerate(messages) if m.get("role") == "system"), None)
+    parts = [str(m.get("content") or "").strip() for i, m in enumerate(messages)
+             if i != first and m.get("role") == "system"]
+    text = "\n\n".join(p for p in parts if p and p != _GROUNDED_EXEMPT_MARKER)[:24000]
+    return f"Standing instructions for this conversation (follow them):\n{text}\n\n" if text else ""
+
+
 class ClaudeCliClient:
     """chat.completions.create()-shaped adapter routing through the real
     Claude Code CLI. See the module comment above this class for the
@@ -4075,7 +4086,7 @@ class ClaudeCliClient:
             (m.get("content", "") for m in reversed(messages) if m.get("role") == "user"),
             "",
         )
-        prompt = _CLAUDE_ORCHESTRATOR_FRAMING + _with_history(messages, str(last_user))
+        prompt = _CLAUDE_ORCHESTRATOR_FRAMING + _standing_instructions(messages) + _with_history(messages, str(last_user))
         # Real bug this closes (live-reproduced, 2026-09-19 -- Grounded Mode
         # false positive): "Claude used MCP internally; no Dourmouse-side
         # tool_calls" below is true of the RESULT (there is genuinely no
@@ -5336,13 +5347,23 @@ _ABOUT_THIS_CHAT = re.compile(
 )
 
 
+#: What makes a question one whose answer changes or lives outside the model: news, prices, "latest", the
+#: owner's own mail, calendar and files. A stable fact ("capital of Australia") is not one (H-09).
+_LIVE_CUES = re.compile(
+    r"\b(latest|newest|current(ly)?|right now|this (week|month|year|morning)|tonight|yesterday|recent(ly)?|news|"
+    r"headlines?|weather|forecast|price|stock|shares?|score|won|release[ds]?|version|status|open now|"
+    r"(my|our) (e?mail|inbox|calendar|meetings?|files?|documents?|downloads?|tasks?)|20[2-9]\d)\b",
+    re.IGNORECASE,
+)
+
+
 def _lookup_needed(prompt: str) -> bool:
     """Whether an answer to ``prompt`` should have been checked against a live source. Plain conversation,
     requests and questions about this chat do not, so Grounded Mode leaves them alone."""
     text = str(prompt or "")
     if _URL_IN_PROMPT.search(text):
         return True
-    return _needs_evidence(text) and not _ABOUT_THIS_CHAT.search(text)
+    return _needs_evidence(text) and bool(_LIVE_CUES.search(text)) and not _ABOUT_THIS_CHAT.search(text)
 
 
 def _is_pure_chat(prompt: str, registry: Any) -> bool:
@@ -5460,6 +5481,9 @@ def _run_dispatch_loop(
         for m in messages
     )
     asked = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
+    if any(m.get("role") == "system" and str(m.get("content") or "").startswith("You are working inside the project")
+           for m in messages):
+        grounded_exempt = True  # the project's own instructions are the source (H-01)
     if isinstance(asked, str) and asked.strip():
         # Judge the owner's own words, not the routing directive wrapped around them.
         from dourmouse.planner import _task_only
@@ -6245,8 +6269,8 @@ def _run_dispatch_loop(
                     if prior:
                         text = prior
                 text += (
-                    "\n\n_Grounded Mode was on, but I did not check this against a live source, "
-                    "so treat it as unverified._"
+                    "\n\nGrounded Mode was on, but I did not check this against a live source, "
+                    "so treat it as unverified."
                 )
                 if transcript and transcript[-1].get("type") == "assistant_text":
                     transcript[-1]["text"] = shown(text)

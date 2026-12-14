@@ -6567,3 +6567,11 @@ Honest limits. The history adds tokens to every CLI turn. Threads written before
 ### Finding #237 (2026-12-14, medium, fix): Grounded Mode footer on plain replies (B-043)
 
 What changed. The note and the extra nudge apply only when the question needed a live source (`_lookup_needed`: factual question or a URL, not about this chat). The note is a plain italic sentence, not bracketed text. The plan caveat of finding 006 is unchanged.
+
+### Finding #238 (2026-12-15, high, fix): Project instructions ignored on the Claude route (B-044, H-01)
+
+The Claude CLI path sent no system messages, so a project's instructions and seed had no effect. `dispatch._standing_instructions` now sends every system message except the base prompt. Verified live: a project told to end with KIWI and use budget 750 answered with both.
+
+### Finding #239 (2026-12-15, medium, fix): Grounded note on stable facts and project answers (H-09)
+
+The note now needs a cue that the answer changes or lives outside the model (latest, news, price, weather, my email, a year, a URL), is skipped when the answer comes from a project's own instructions, and has no markdown underscores. Tests only. Honest limit: each remaining note still adds a Needs-you item.

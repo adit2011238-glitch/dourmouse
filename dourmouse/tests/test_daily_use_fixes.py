@@ -499,6 +499,8 @@ class TestFollowUpCarriesTheConversationB042:
         assert not dispatch._lookup_needed("what are the four real options i cant see them")
         assert not dispatch._lookup_needed("so i want to hide chats")
         assert dispatch._lookup_needed("what is the latest python version?")
+        assert not dispatch._lookup_needed("What is the capital of Australia?")
+        assert not dispatch._lookup_needed("What is today's date?")
 
 
 class TestATabKeepsItsConversationAfterARestartB042:
@@ -509,3 +511,14 @@ class TestATabKeepsItsConversationAfterARestartB042:
         assert a == b and a != chat.tab_session_file("proj-xyz")
         (tmp_path / a.name).write_text("{}")
         assert chat.most_recent_session_file(tmp_path) is None
+
+
+class TestProjectInstructionsReachTheCliB044:
+    def test_added_system_messages_are_sent_and_the_base_prompt_is_not(self):
+        from dourmouse import dispatch
+
+        msgs = [{"role": "system", "content": "BASE PROMPT"}, {"role": "system", "content": "end with KIWI"},
+                {"role": "user", "content": "hi"}]
+        out = dispatch._standing_instructions(msgs)
+        assert "end with KIWI" in out and "BASE PROMPT" not in out
+        assert dispatch._standing_instructions(msgs[:1]) == ""

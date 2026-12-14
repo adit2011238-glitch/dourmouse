@@ -346,7 +346,7 @@ class TestAttentionEndpointsOverRealHttp:
                 _FakeResponse(_FakeMessage(content="second try, still no tool")),
             ]
         )
-        _ask_and_wait("what's the capital of France?")
+        _ask_and_wait("what's the latest news in France?")
 
         status, data = _get(port, "/api/attention")
         ungrounded = [i for i in data["items"] if i["kind"] == "ungrounded_answer"]
@@ -364,7 +364,7 @@ class TestAttentionEndpointsOverRealHttp:
                 _FakeResponse(_FakeMessage(content="a plain, correct, zero-tool answer")),
             ]
         )
-        _ask_and_wait("what's the capital of Germany?")
+        _ask_and_wait("what's the latest news in Germany?")
 
         status, data = _get(port, "/api/attention")
         new_ungrounded = [
