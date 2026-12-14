@@ -5289,8 +5289,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         from dourmouse.voice import VoiceNotConfiguredError, speech_to_text
 
+        # a paired phone's short commands go to the small fast model
+        from_phone = (self.headers.get("Authorization", "") or "").startswith("Device ")
         try:
-            text = speech_to_text(audio)
+            text = speech_to_text(audio, quick=True) if from_phone else speech_to_text(audio)
         except VoiceNotConfiguredError as exc:
             self._send_json({"configured": False, "error": f"NOT CONFIGURED: {exc}"})
             return

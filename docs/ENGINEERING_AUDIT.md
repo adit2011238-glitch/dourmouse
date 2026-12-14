@@ -6525,3 +6525,11 @@ What changed. Each running app has a length picker (10 minutes by default, 1 hou
 Verification. Node tests for the picker, the words and the strip; screen contract tests pass.
 
 Honest limits. Not looked at in a real window. With auto approve on, the allow list is skipped, so a grant ending does not stop driving.
+
+### Finding #233 (2026-12-14, medium, fix): The phone voice remote took 17 to 31 seconds to hear a sentence
+
+What was wrong. A first end-to-end run of the phone's voice path against a real server (paired device token, recorded audio) showed `POST /api/speech` using the main Whisper model (large-v3-turbo, CPU). Also, voice is off unless `DOURMOUSE_VOICE=1`, so on an unconfigured install the phone's talk button only reports "not configured".
+
+What changed. A paired phone's requests use a small model (`DOURMOUSE_PHONE_WHISPER_MODEL`, default `tiny`), read from the local cache only, with the main model as the fallback. Desktop speech is unchanged. The same server run then heard two sentences correctly in 1.5 to 1.9 s.
+
+Honest limits. Tested with synthetic Mac voices, not a real person on the phone's microphone; `tiny` is weaker on accents and noise. Turning voice on is the owner's setting and was not changed. Camera eyes and chat answered correctly in the same run.

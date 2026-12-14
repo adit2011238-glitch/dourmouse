@@ -169,7 +169,26 @@ def _load_whisper() -> Any:
         return _whisper_singleton
 
 
-def speech_to_text(audio_bytes: bytes, language: str | None = None) -> str:
+# A paired phone's short spoken commands use a small model: the main one takes over ten seconds a sentence
+# on this Mac's CPU. Read from the local cache only, so nothing is downloaded; absent, the main model is used.
+_PHONE_MODEL_ENV = "DOURMOUSE_PHONE_WHISPER_MODEL"
+_quick_models: dict[str, Any] = {}
+
+
+def _load_quick_whisper() -> Any:
+    name = (os.environ.get(_PHONE_MODEL_ENV, "tiny") or "").strip() or "tiny"
+    with _stt_lock:
+        if name not in _quick_models:
+            try:
+                from faster_whisper import WhisperModel
+
+                _quick_models[name] = WhisperModel(name, device=whisper_device(), compute_type="int8", local_files_only=True)
+            except Exception:  # not installed or not downloaded: fall back to the main model
+                return _load_whisper()
+        return _quick_models[name]
+
+
+def speech_to_text(audio_bytes: bytes, language: str | None = None, *, quick: bool = False) -> str:
     """Transcribe local audio bytes (wav/webm/ogg/mp3) fully locally.
 
     Raises ``VoiceNotConfiguredError`` honestly when the gate is off or the
@@ -186,7 +205,7 @@ def speech_to_text(audio_bytes: bytes, language: str | None = None) -> str:
     # Hold the lock across load AND transcribe: WhisperModel is not safe for
     # concurrent inference on one instance.
     with _stt_lock:
-        model = _load_whisper()
+        model = _load_quick_whisper() if quick else _load_whisper()
         try:
             segments, _info = model.transcribe(
                 io.BytesIO(audio_bytes),
