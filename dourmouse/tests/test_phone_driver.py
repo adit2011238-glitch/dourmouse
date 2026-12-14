@@ -8,7 +8,7 @@ import pytest
 
 from dourmouse.app_driver import safety
 from dourmouse.app_driver.errors import AppDriverError
-from dourmouse.phone_driver import adb, driver, policy, tools
+from dourmouse.phone_driver import adb, driver, policy, tools, wireless
 
 CHROME = "com.android.chrome"
 
@@ -290,3 +290,68 @@ def test_truncated_screenshot_is_refused(monkeypatch):
             return super().__call__(cmd, **kw)
 
     assert code_of(adb.screenshot_png, "SER1", Bad()) == "failed"
+
+
+# ---- without the cable ------------------------------------------------------
+
+class NetworkPhone(Phone):
+    """No cable: appears only after ``adb connect``."""
+
+    ADDRESS = "100.90.1.2:5555"
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.connected, self.envs = False, []
+
+    def __call__(self, cmd, **kw):
+        self.envs.append(kw.get("env", {}).get("ANDROID_ADB_SERVER_PORT"))
+        args = list(cmd[1:])
+        if args[:1] == ["connect"]:
+            self.connected = True
+            self.calls.append(args)
+            return types.SimpleNamespace(stdout="connected", stderr="", returncode=0)
+        if args[:2] == ["devices", "-l"]:
+            line = f"{self.ADDRESS}\tdevice model:ONEPLUS_A6010\n" if self.connected else ""
+            return types.SimpleNamespace(stdout="List of devices attached\n" + line, stderr="", returncode=0)
+        return super().__call__(cmd, **kw)
+
+
+def test_only_private_and_tailscale_addresses_are_accepted():
+    for ok in ("100.64.0.1:5555", "192.168.1.9:5555", "10.0.0.2:5555"):
+        assert wireless.check_address(ok) == ok
+    for bad in ("8.8.8.8:5555", "100.128.0.1:5555", "phone.example.com:5555", "192.168.1.9", "192.168.1.9:0"):
+        with pytest.raises(AppDriverError):
+            wireless.check_address(bad)
+
+
+def test_an_unplugged_phone_is_connected_at_its_saved_address(monkeypatch):
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+    wireless.save(NetworkPhone.ADDRESS)
+    phone = NetworkPhone()
+    assert adb.pick_device(phone) == NetworkPhone.ADDRESS
+    assert ["connect", NetworkPhone.ADDRESS] in phone.calls
+    assert set(phone.envs) == {wireless.SERVER_PORT}
+
+
+def test_without_setup_nothing_is_dialled_and_a_tampered_address_is_ignored(monkeypatch):
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+    wireless.config_file().parent.mkdir(parents=True)
+    wireless.config_file().write_text('{"address": "8.8.8.8:5555"}')
+    phone = NetworkPhone()
+    assert code_of(adb.pick_device, phone) == "unavailable"
+    assert not [c for c in phone.calls if c[:1] == ["connect"]]
+
+
+def test_setup_needs_the_cable_and_prefers_the_tailscale_address():
+    class Plugged(Phone):
+        def __call__(self, cmd, **kw):
+            args = [a for a in cmd[1:] if a not in ("-s", "SER1")]
+            if args[:3] == ["shell", "ip", "-4"]:
+                out = "1: lo    inet 127.0.0.1/8\n9: wlan0    inet 192.168.1.20/24 brd\n12: tun0    inet 100.90.1.2/32 scope"
+                return types.SimpleNamespace(stdout=out, stderr="", returncode=0)
+            return super().__call__(cmd, **kw)
+
+    phone = Plugged()
+    assert wireless.setup(phone) == "100.90.1.2:5555"
+    assert ["tcpip", "5555"] in phone.calls
+    assert wireless.saved_address() == "100.90.1.2:5555"

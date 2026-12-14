@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 from dourmouse.app_driver.errors import AppDriverError
+from dourmouse.phone_driver import wireless
 
 TIMEOUT = 25
 _SERIAL_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
@@ -33,13 +34,20 @@ def find_adb() -> str | None:
         (p for p in ("/opt/homebrew/bin/adb", "/usr/local/bin/adb") if os.path.exists(p)), None)
 
 
+def _env() -> dict[str, Any]:
+    """Extra subprocess arguments: the cable-free phone is driven through our own adb server."""
+    if not wireless.saved_address():
+        return {}
+    return {"env": {**os.environ, "ANDROID_ADB_SERVER_PORT": wireless.SERVER_PORT}}
+
+
 def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, runner: Runner = subprocess.run, _retry: int = 3, lenient: bool = False) -> str:
     adb = find_adb()
     if adb is None:
         raise AppDriverError("unavailable", "adb is not installed on this Mac (brew install android-platform-tools).")
     cmd = [adb] + (["-s", serial] if serial else []) + args
     try:
-        proc = runner(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = runner(cmd, capture_output=True, text=True, timeout=timeout, check=False, **_env())
     except subprocess.TimeoutExpired as exc:
         raise AppDriverError("failed", "the phone did not answer in time") from exc
     except OSError as exc:
@@ -64,7 +72,7 @@ def screenshot_png(serial: str, runner: Runner = subprocess.run) -> bytes:
         raise AppDriverError("unavailable", "adb is not installed on this Mac (brew install android-platform-tools).")
     for _ in range(3):
         try:
-            proc = runner([adb, "-s", serial, "exec-out", "screencap", "-p"], capture_output=True, timeout=TIMEOUT, check=False)
+            proc = runner([adb, "-s", serial, "exec-out", "screencap", "-p"], capture_output=True, timeout=TIMEOUT, check=False, **_env())
         except (subprocess.TimeoutExpired, OSError) as exc:
             raise AppDriverError("failed", f"the screenshot failed: {exc}") from exc
         data = proc.stdout or b""
@@ -99,6 +107,13 @@ def pick_device(runner: Runner = subprocess.run) -> str:
     want = os.environ.get("DOURMOUSE_PHONE_SERIAL", "").strip()
     found = devices(runner)
     ready = [d for d in found if d["state"] == "device" and (not want or d["serial"] == want)]
+    address = wireless.saved_address()
+    if address and not ready and (not want or want == address):
+        run(["connect", address], runner=runner, lenient=True)
+        found = devices(runner)
+        ready = [d for d in found if d["state"] == "device" and (not want or d["serial"] == want)]
+    if len(ready) > 1 and any(d["serial"] == address for d in ready):
+        ready = [d for d in ready if d["serial"] == address]  # the same phone, seen on the cable and the network
     if len(ready) == 1:
         if not _SERIAL_RE.match(ready[0]["serial"]):
             raise AppDriverError("failed", "the phone reported an unusable serial number")
@@ -110,6 +125,8 @@ def pick_device(runner: Runner = subprocess.run) -> str:
         raise AppDriverError("not_trusted", "the phone has not trusted this Mac: unlock it and tap Allow on the USB debugging prompt.")
     if found:
         raise AppDriverError("unavailable", f"the phone is {found[0]['state']}, not ready")
+    if address:
+        raise AppDriverError("unavailable", f"the phone did not answer at {address}: check Tailscale is on for both, or plug it in and run wireless setup again (a reboot turns it off).")
     raise AppDriverError("unavailable", "no phone is connected: plug it in and turn on USB debugging.")
 
 
