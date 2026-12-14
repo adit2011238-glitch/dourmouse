@@ -4018,6 +4018,30 @@ _CLAUDE_ORCHESTRATOR_FRAMING = (
 )
 
 
+def _with_history(messages: list[dict[str, Any]], last_user: str) -> str:
+    """The newest message with the earlier turns of this conversation in front of it. The Claude CLI and Gemini
+    paths send one text, not the message list, and a CLI session does not survive a restart or a turn answered
+    by another backend, so follow-up questions used to arrive with no conversation at all (B-042)."""
+    newest = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
+    if newest is None:
+        return last_user
+    lines: list[str] = []
+    used = 0
+    for m in reversed(messages[:newest]):
+        role, content = m.get("role"), m.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, str) or not content.strip():
+            continue
+        line = f"{'Owner' if role == 'user' else 'You'}: {content.strip()[:2000]}"
+        used += len(line)
+        if used > 12000 or len(lines) >= 12:
+            break
+        lines.append(line)
+    if not lines:
+        return last_user
+    return ("Earlier turns of this same conversation, oldest first (context only, do not answer them again):\n"
+            + "\n".join(reversed(lines)) + "\n\nThe owner's new message:\n" + last_user)
+
+
 class ClaudeCliClient:
     """chat.completions.create()-shaped adapter routing through the real
     Claude Code CLI. See the module comment above this class for the
@@ -4051,7 +4075,7 @@ class ClaudeCliClient:
             (m.get("content", "") for m in reversed(messages) if m.get("role") == "user"),
             "",
         )
-        prompt = _CLAUDE_ORCHESTRATOR_FRAMING + str(last_user)
+        prompt = _CLAUDE_ORCHESTRATOR_FRAMING + _with_history(messages, str(last_user))
         # Real bug this closes (live-reproduced, 2026-09-19 -- Grounded Mode
         # false positive): "Claude used MCP internally; no Dourmouse-side
         # tool_calls" below is true of the RESULT (there is genuinely no
@@ -4169,7 +4193,7 @@ class GeminiClient:
         ) or None
         try:
             text = gemini_backend.call_gemini(
-                str(last_user), system=system, max_tokens=max_tokens, timeout=self.timeout
+                _with_history(messages, str(last_user)), system=system, max_tokens=max_tokens, timeout=self.timeout
             )
         except RuntimeError as exc:
             # Same "reported honestly" contract as ClaudeCliClient/every
@@ -5304,6 +5328,23 @@ def _needs_evidence(prompt: str) -> bool:
     )
 
 
+#: A question about this conversation itself is answered from the conversation, not from a lookup.
+_ABOUT_THIS_CHAT = re.compile(
+    r"\b(you (said|say|mean|meant|mentioned|listed|just|gave)|above|earlier|previous|last (message|answer|reply)|"
+    r"this (chat|conversation)|the (two|three|four|five|\d+) |those|these|them|that one|i can'?t see)\b",
+    re.IGNORECASE,
+)
+
+
+def _lookup_needed(prompt: str) -> bool:
+    """Whether an answer to ``prompt`` should have been checked against a live source. Plain conversation,
+    requests and questions about this chat do not, so Grounded Mode leaves them alone."""
+    text = str(prompt or "")
+    if _URL_IN_PROMPT.search(text):
+        return True
+    return _needs_evidence(text) and not _ABOUT_THIS_CHAT.search(text)
+
+
 def _is_pure_chat(prompt: str, registry: Any) -> bool:
     """Deterministic pure-chat check: no plan AND no agent match (score >= 3),
     plus a knowledge-question exemption so stable facts answer on the fast
@@ -5418,6 +5459,14 @@ def _run_dispatch_loop(
         m.get("role") == "system" and _GROUNDED_EXEMPT_MARKER in (m.get("content") or "")
         for m in messages
     )
+    asked = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
+    if isinstance(asked, str) and asked.strip():
+        # Judge the owner's own words, not the routing directive wrapped around them.
+        from dourmouse.planner import _task_only
+
+        asked = asked.split("TASK: ", 1)[1] if asked.startswith("[ROUTING DIRECTIVE]") and "TASK: " in asked else asked
+        if not _lookup_needed(_task_only(asked)):
+            grounded_exempt = True
     # v13: repeat-call guard for expensive, session-stateful CLI delegates.
     # Live bug this fixes: a weak local orchestrator model (e.g. qwen2.5:7b,
     # the fallback once NVIDIA broke) regularly can't tell a completed
@@ -6196,9 +6245,8 @@ def _run_dispatch_loop(
                     if prior:
                         text = prior
                 text += (
-                    "\n\n[DOURMOUSE: Grounded Mode was on and this answer used "
-                    "zero tool calls despite real tools being available — "
-                    "treat it as unverified, not as a live lookup result]"
+                    "\n\n_Grounded Mode was on, but I did not check this against a live source, "
+                    "so treat it as unverified._"
                 )
                 if transcript and transcript[-1].get("type") == "assistant_text":
                     transcript[-1]["text"] = shown(text)

@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from dourmouse import attention
+from dourmouse.config import auto_approve_enabled
 
 SOURCE = "automations"
 SCREEN = "timetable"
@@ -381,11 +382,11 @@ class Engine:
         tier = spec.permission.value
         if tier == "prohibited":
             self._settle_row(row, "failed", f"{tool} is never allowed to run unattended.", started)
-        elif tier != "regular":
+        elif tier != "regular" and not auto_approve_enabled():
             row["parked"] = {"tool": tool, "arguments": json.dumps(args)[:200]}
             self._settle_row(row, "parked", f"Waiting for you to approve {tool}.", started)
         else:
-            text = self._tool_runner(spec, args, False)
+            text = self._tool_runner(spec, args, tier != "regular")
             bad = str(text).lstrip().upper().startswith(tuple(p.upper() for p in _FAIL_PREFIXES))
             self._settle_row(row, "failed" if bad else "ok", str(text), started)
 

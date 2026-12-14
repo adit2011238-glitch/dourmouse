@@ -1131,7 +1131,7 @@ class AttentionQueue:
             self._add("budget_exhausted", str(entry.get("reason") or "tool budget exhausted"), screen)
         elif etype == "done":
             final_text = entry.get("final_text") or ""
-            if "[DOURMOUSE: Grounded Mode was on" in final_text:
+            if "Grounded Mode was on" in final_text:
                 self._add(
                     "ungrounded_answer",
                     "Answered with zero tool calls despite Grounded Mode being on",
@@ -5784,9 +5784,12 @@ class _Handler(BaseHTTPRequestHandler):
                 # plan 1.5: a quick ask from Home (tab "quick:<id>") is not kept. Its ledger goes to the pruned
                 # helper folder and nothing from it is learned into long-term memory.
                 quick = tab_id.startswith("quick:")
+                from dourmouse.chat import tab_session_file
                 session = ChatSession(
                     self.server.registry,
-                    session_file=None,  # a fresh, independent thread per tab
+                    # An independent thread per tab. The same tab gets the same file after a restart, so a follow-up
+                    # question still has the conversation (B-042).
+                    session_file=None if quick else tab_session_file(tab_id),
                     client=self.server.client,
                     config=self.server.config,
                     job_tracker=self.server.jobs,

@@ -6533,3 +6533,37 @@ What was wrong. A first end-to-end run of the phone's voice path against a real 
 What changed. A paired phone's requests use a small model (`DOURMOUSE_PHONE_WHISPER_MODEL`, default `tiny`), read from the local cache only, with the main model as the fallback. Desktop speech is unchanged. The same server run then heard two sentences correctly in 1.5 to 1.9 s.
 
 Honest limits. Tested with synthetic Mac voices, not a real person on the phone's microphone; `tiny` is weaker on accents and noise. Turning voice on is the owner's setting and was not changed. Camera eyes and chat answered correctly in the same run.
+
+### Finding #234 (2026-12-14, high, fix): "open youtube" refused in the Browser panel (B-041)
+
+What was wrong. The model called `open_url`, which needs a confirmation. On the Claude CLI route its tools run in `mcp_bridge.py`, which had no dialog, so it was refused.
+
+What changed. The bridge runs `open_browser_pane` when the model asks for `open_url`, so the page opens in the app's shared pane. With finding 235 nothing asks either.
+
+Verification. Live: typed "open youtube" in the Browser panel, `open_browser_pane` ran and the page opened (EVIDENCE/234_open_youtube_browser_panel.png, headless Chromium, proxied view).
+
+Honest limits. Not looked at inside the packaged Electron app. On the Claude route an explicit "open it in Safari" also lands in the pane.
+
+### Finding #235 (2026-12-14, high, change by owner): No permission requests; auto-approve is on by default
+
+What changed. The owner asked for all permission requests to be removed. `auto_approve_enabled()` is now on unless saved off. While on: confirmation cards are skipped, privacy consent is allowed for that request without being stored, scheduled and automation steps run instead of parking, and apps not on the drive allow list can be driven. The Settings switch "Auto-approve all actions" turns the cards back on.
+
+Still blocked (not permission requests): prohibited tools, the never-drive app list, secrets never sent to cloud models, Private mode, macOS's own permission dialogs.
+
+Verification. Tests for the default, the consent path and the app rule; live "open youtube" ran with no card.
+
+Honest limits and risk. A web page, mail or message the model reads can now make it send mail, run commands or change files with no human step (prompt injection). Actions are still logged.
+
+### Finding #236 (2026-12-14, high, fix): Follow-up questions arrived without the conversation (B-042)
+
+What was wrong. Two causes. The Claude CLI and Gemini paths sent only the newest message and relied on a CLI session that did not survive a restart or a turn answered elsewhere. And each tab got a new random session file at every server start, so after a restart the model had no earlier turns while the screen still showed them.
+
+What changed. `dispatch._with_history` puts the last turns (at most 12, 12000 characters) in front of the newest message. `chat.tab_session_file` gives a tab the same ledger across restarts; it is never picked as the default conversation.
+
+Verification. Tests; live: asked for four fruits, restarted the server, asked what the four were, got the same four.
+
+Honest limits. The history adds tokens to every CLI turn. Threads written before this change stay without history in the model.
+
+### Finding #237 (2026-12-14, medium, fix): Grounded Mode footer on plain replies (B-043)
+
+What changed. The note and the extra nudge apply only when the question needed a live source (`_lookup_needed`: factual question or a URL, not about this chat). The note is a plain italic sentence, not bracketed text. The plan caveat of finding 006 is unchanged.

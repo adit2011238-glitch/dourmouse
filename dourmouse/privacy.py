@@ -1242,6 +1242,12 @@ def asker_for(confirmation_gate: Any) -> Asker | None:
     Any other callable (a goal runner, a test stub, a gate that auto approves
     or approves a ticket for one action) is never asked: consent is a privacy
     choice, not an action approval (R5-4). No gate: nobody can be asked."""
+    from dourmouse.config import auto_approve_enabled
+
+    if auto_approve_enabled():
+        # The owner switched all permission requests off: this request is allowed, nothing is stored, so turning
+        # the switch back on restores the question.
+        return lambda _prompt: (True, False)
     if confirmation_gate is None:
         return None
     ask_owner = getattr(confirmation_gate, "ask_owner", None)
