@@ -24,6 +24,21 @@ export function stripView(evt) {
   return { show: true, text: 'Model is driving ' + app, detail: word };
 }
 
+/* Pure: when the timed grant for ``app`` ends, in ms, from the status payload. null for a standing grant. */
+export function grantEnd(status, app, nowMs) {
+  const list = status && Array.isArray(status.allowed) ? status.allowed : [];
+  const entry = list.find((a) => a && (a.name === app || a.bundle_id === app));
+  return entry && typeof entry.seconds_left === 'number' ? nowMs + entry.seconds_left * 1000 : null;
+}
+
+/* Pure: the time left as the strip says it. */
+export function leftWord(endMs, nowMs) {
+  if (typeof endMs !== 'number') return '';
+  const s = Math.max(0, Math.round((endMs - nowMs) / 1000));
+  if (s <= 0) return 'allowance ended';
+  return s < 60 ? s + ' s left' : Math.ceil(s / 60) + ' min left';
+}
+
 /* Pure: the status route's payload as an indicator event. */
 export function eventFromStatus(status) {
   const s = status && typeof status === 'object' ? status : {};
@@ -41,6 +56,40 @@ export function createDrivingStrip({ after, api, events, toasts, doc = globalThi
   after.after(el);
   let view = { show: false, text: '', detail: '' };
   let stopping = false;
+  /* the timed grant of the app on the strip: whose it is, when it ends, and the one-second repaint */
+  let grantApp = '';
+  let endMs = null;
+  let tick = null;
+
+  function stopTick() {
+    if (tick !== null) clearTimeout(tick);
+    tick = null;
+  }
+
+  async function readGrant(app) {
+    try {
+      const status = await api.get('/api/os/apps/status');
+      if (grantApp !== app) return;
+      endMs = grantEnd(status, app, Date.now());
+      if (view.show && endMs !== null) {
+        stopTick();
+        nextTick();
+        paint();
+      }
+    } catch (err) {
+      console.warn('driving strip grant', err && err.message);
+    }
+  }
+
+  /* a local clock, not a read of the server. Only the words change, so STOP is never replaced under the pointer */
+  function nextTick() {
+    tick = setTimeout(() => {
+      const slot = el.querySelector ? el.querySelector('.ds-left') : null;
+      if (slot) slot.textContent = leftWord(endMs, Date.now());
+      if (view.show && endMs > Date.now()) nextTick();
+    }, 1000);
+    if (tick && tick.unref) tick.unref();
+  }
 
   function paint() {
     el.hidden = !view.show;
@@ -49,12 +98,19 @@ export function createDrivingStrip({ after, api, events, toasts, doc = globalThi
       el.replaceChildren();
       return;
     }
-    setHtml(el, html`<span class="ds-dot" aria-hidden="true"></span><span class="ds-text"><b>${view.text}</b>${view.detail ? html` <span class="ds-detail">${view.detail}</span>` : ''}</span><button type="button" class="os-btn os-btn--danger ds-stop" ${stopping ? 'disabled' : ''} data-spec="Stops the model from driving any app, now. The kill switch stays on until you resume it on the APPS screen.">${stopping ? 'STOPPING' : 'STOP'}</button>`);
+    setHtml(el, html`<span class="ds-dot" aria-hidden="true"></span><span class="ds-text"><b>${view.text}</b>${view.detail ? html` <span class="ds-detail">${view.detail}</span>` : ''} <span class="ds-detail ds-left">${leftWord(endMs, Date.now())}</span></span><button type="button" class="os-btn os-btn--danger ds-stop" ${stopping ? 'disabled' : ''} data-spec="Stops the model from driving any app, now. The kill switch stays on until you resume it on the APPS screen.">${stopping ? 'STOPPING' : 'STOP'}</button>`);
   }
 
   function apply(evt) {
     view = stripView(evt);
+    const app = view.show && evt && typeof evt.app === 'string' ? evt.app.trim() : '';
     if (!view.show) stopping = false;
+    if (app !== grantApp) {
+      grantApp = app;
+      endMs = null;
+      stopTick();
+      if (app) readGrant(app);
+    }
     paint();
   }
 

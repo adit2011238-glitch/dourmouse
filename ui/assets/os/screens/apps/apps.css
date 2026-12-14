@@ -12,6 +12,7 @@
 [data-screen="APPS"] .apps-btns { display: flex; gap: 8px; margin-top: 8px; }
 [data-screen="APPS"] .apps-btns .os-btn[disabled] { opacity: .45; cursor: not-allowed; }
 [data-screen="APPS"] .os-row .os-btn[disabled] { opacity: .45; cursor: not-allowed; }
+[data-screen="APPS"] .apps-grant { margin-right: 8px; font-size: var(--dm-text-xs); color: var(--dm-fg-body); background: transparent; border: 1px solid var(--os-edge-lo); border-radius: 8px; padding: 2px 6px; }
 [data-screen="APPS"] .apps-perms { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; margin-top: 8px; }
 [data-screen="APPS"] .apps-perm { display: flex; flex-direction: column; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--os-edge-lo); background: rgba(0,0,0,.16); }
 [data-screen="APPS"] .apps-perm-h { display: flex; align-items: center; gap: 8px; color: var(--dm-fg); font-size: var(--dm-text-base); }

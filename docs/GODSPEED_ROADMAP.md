@@ -1203,3 +1203,4 @@ and a real build sequence, not just a requirement statement:
 - [x] Finding #228 2026-12-06 -- Phone driving by screenshot (`phone_driver_look`) and the agent's read, act, verify loop. Open: unlock choice, real-phone loop run, power on from off.
 - [x] Finding #229 2026-12-07 -- App recipes (PL-11 B3): 13 fixed actions, three tools, catalog route. Live check on the real apps still open.
 - [x] Finding #230 2026-12-14 -- CI: heartbeat test race, over-long test ids. Windows port (143 failures) open.
+- [x] Finding #232 2026-12-14 -- Apps screen grant length picker and driving strip countdown (PL-11). Real-window look open.

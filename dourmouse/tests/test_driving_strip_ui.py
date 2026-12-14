@@ -22,7 +22,7 @@ _NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(_NODE is None, reason="node not on PATH in this environment")
 
 PRELUDE = """
-import { stripView, eventFromStatus, createDrivingStrip } from '__STRIP__';
+import { stripView, eventFromStatus, createDrivingStrip, grantEnd, leftWord } from '__STRIP__';
 const R = {};
 function fakeEl() {
   return {
@@ -195,3 +195,29 @@ class TestWiring:
     def test_webui_makes_exactly_one_registration_call(self):
         webui = (_ROOT / "dourmouse" / "webui.py").read_text(encoding="utf-8")
         assert webui.count("_apps_api.bind_indicator_hub(events_hub)") == 1
+
+
+class TestCountdown:
+    def test_time_left_comes_from_the_timed_grant_and_is_empty_for_a_standing_one(self, tmp_path):
+        out = node(tmp_path, """
+const s = { allowed: [{ name: 'Notes', seconds_left: 540 }, { name: 'Mail' }] };
+R.timed = leftWord(grantEnd(s, 'Notes', 1000), 1000);
+R.standing = leftWord(grantEnd(s, 'Mail', 1000), 1000);
+R.unknown = grantEnd(s, 'Music', 0);
+R.seconds = leftWord(30000, 0);
+R.over = leftWord(1000, 5000);
+""")
+        assert out == {"timed": "9 min left", "standing": "", "unknown": None, "seconds": "30 s left", "over": "allowance ended"}
+
+    def test_the_strip_asks_for_the_grant_once_per_app_and_shows_it(self, tmp_path):
+        out = node(tmp_path, """
+let reads = 0;
+const m = make({ getImpl: async () => { reads += 1; return { allowed: [{ name: 'Notes', seconds_left: 600 }] }; } });
+m.strip.apply({ driving: true, app: 'Notes' });
+m.strip.apply({ driving: true, app: 'Notes', active: true, action: 'click' });
+await new Promise((r) => setTimeout(r, 0));
+R.reads = reads;
+R.text = m.strip.el.text;
+m.strip.apply({ driving: false });
+""")
+        assert out["reads"] == 1 and "10 min left" in out["text"]

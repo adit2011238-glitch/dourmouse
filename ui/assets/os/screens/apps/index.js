@@ -19,7 +19,7 @@ import { states } from '../../kit/states.js';
 import { confirmHere } from '../../kit/confirm-card.js';
 import { agoLabel, clock } from '../../kit/format.js';
 import { isAbort } from '../../core/api.js';
-import { trustView, killView, runningRows, logRows, errorText, allowPrompt, resumePrompt } from './helpers.js';
+import { trustView, killView, runningRows, logRows, errorText, allowPrompt, resumePrompt, GRANTS, grantFor, grantWord } from './helpers.js';
 import { PERMISSIONS, openPane, readSeen, markSeen } from './walkthrough.js';
 
 const reloaders = new WeakMap();
@@ -179,7 +179,7 @@ export default {
         states.empty(allowedEl, 'No app is allowed.', { hint: 'The model cannot read or operate any app until you allow one below.' });
       } else {
         allowedEl.dataset.state = 'populated';
-        setHtml(allowedEl, html`${allowed.map((a, i) => html`<div class="os-row"><span class="rt"><b>${a.name || a.bundle_id}</b>${a.bundle_id ? html` <span class="muted mono">${a.bundle_id}</span>` : ''}<span class="muted apps-block">Allowed ${agoLabel(a.added_at) || 'earlier'}${a.added_by ? ' by ' + a.added_by : ''}</span></span><button type="button" class="os-btn" data-remove="${i}" data-spec="Takes ${a.name || a.bundle_id} off the allow list at once. The model can no longer read or operate it. Owner only.">REMOVE</button></div>`)}`);
+        setHtml(allowedEl, html`${allowed.map((a, i) => html`<div class="os-row"><span class="rt"><b>${a.name || a.bundle_id}</b>${a.bundle_id ? html` <span class="muted mono">${a.bundle_id}</span>` : ''}<span class="muted apps-block">Allowed ${agoLabel(a.added_at) || 'earlier'}${a.added_by ? ' by ' + a.added_by : ''}, ${grantWord(a)}</span></span><button type="button" class="os-btn" data-remove="${i}" data-spec="Takes ${a.name || a.bundle_id} off the allow list at once. The model can no longer read or operate it. Owner only.">REMOVE</button></div>`)}`);
       }
 
       const rows = runningRows(st.list.running);
@@ -190,7 +190,7 @@ export default {
       } else {
         runningEl.dataset.state = 'populated';
         setHtml(runningEl, html`<div class="muted apps-help">Apps open on this Mac now. Allowing one lets the model see its text and buttons. A greyed app can never be driven, and the reason is shown.</div>
-          ${rows.map((r, i) => html`<div class="os-row"><span class="rt"><b>${r.name}</b>${r.bundle_id ? html` <span class="muted mono">${r.bundle_id}</span>` : ''}${r.denied ? html`<span class="muted apps-block">Never allowed: ${r.reason}</span>` : ''}</span>${r.allowed ? html`<span class="tag ok">allowed</span>` : html`<button type="button" class="os-btn" data-allow="${i}" ${r.denied ? 'disabled' : ''} data-spec="${r.denied ? 'This app is on the hard deny list: ' + r.reason + '.' : 'Opens a card that says what allowing ' + r.name + ' lets the model do. Nothing is allowed until you approve. Owner only.'}">ALLOW</button>`}</div>`)}`);
+          ${rows.map((r, i) => html`<div class="os-row"><span class="rt"><b>${r.name}</b>${r.bundle_id ? html` <span class="muted mono">${r.bundle_id}</span>` : ''}${r.denied ? html`<span class="muted apps-block">Never allowed: ${r.reason}</span>` : ''}</span>${r.allowed ? html`<span class="tag ok">allowed</span>` : html`<select class="apps-grant" data-grant="${i}" aria-label="How long to allow ${r.name}" ${r.denied ? 'disabled' : ''}>${GRANTS.map((g) => html`<option value="${g.id}">${g.label}</option>`)}</select><button type="button" class="os-btn" data-allow="${i}" ${r.denied ? 'disabled' : ''} data-spec="${r.denied ? 'This app is on the hard deny list: ' + r.reason + '.' : 'Opens a card that says what allowing ' + r.name + ' lets the model do. Nothing is allowed until you approve. Owner only.'}">ALLOW</button>`}</div>`)}`);
       }
       settle();
     }
@@ -239,13 +239,15 @@ export default {
       const rows = runningRows(st.list && st.list.running);
       const row = rows[i];
       if (!row || row.denied || row.allowed) return;
-      confirmHere(confirmEl, allowPrompt(row), async () => {
+      const picked = root.querySelector('[data-grant="' + i + '"]');
+      const grant = grantFor(picked ? picked.value : '');
+      confirmHere(confirmEl, allowPrompt(row, grant), async () => {
         try {
-          await ctx.api.post('/api/os/apps/allow', { app: row.name, bundle_id: row.bundle_id || undefined });
+          await ctx.api.post('/api/os/apps/allow', { app: row.name, bundle_id: row.bundle_id || undefined, minutes: grant.minutes === null ? undefined : grant.minutes });
         } catch (err) {
           throw new Error(errorText(err));
         }
-        note(row.name + ' is allowed. The model can now read it and, with your approval, operate it.', 'ok');
+        note(row.name + ' is allowed ' + grant.label.replace('I remove it', 'you remove it') + '. The model can now read it and, with your approval, operate it.', 'ok');
         await loadList();
         await loadStatus();
       });

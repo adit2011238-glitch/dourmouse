@@ -6515,3 +6515,13 @@ What was wrong. Run 47777371791: macOS failed one test, `test_heartbeat_survives
 What changed. The raising call now sleeps 0.5 s; the governance cases have short ids.
 
 Honest limits. Windows still has 143 failing tests in the same run, mostly POSIX assumptions (file modes, `.venv/bin` paths, `O_NOFOLLOW`, `fcntl`). Not fixed here.
+
+### Finding #232 (2026-12-14, low, feature): Grant length picker and time left on the driving strip (PL-11)
+
+What was missing. Timed grants existed in the server (finding 218) but the Apps screen only made standing ones, and nothing showed when a grant would end.
+
+What changed. Each running app has a length picker (10 minutes by default, 1 hour, until removed), the confirm card names the length, the allowed list says how long is left, and the driving strip counts down for the app being driven.
+
+Verification. Node tests for the picker, the words and the strip; screen contract tests pass.
+
+Honest limits. Not looked at in a real window. With auto approve on, the allow list is skipped, so a grant ending does not stop driving.

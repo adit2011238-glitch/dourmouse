@@ -217,7 +217,7 @@ class TestSourceRules:
 
     def test_allow_and_resume_ask_first_remove_and_stop_do_not(self):
         code = self._code("index.js")
-        assert re.search(r"confirmHere\(confirmEl, allowPrompt\(row\)", code) and re.search(r"confirmHere\(confirmEl, resumePrompt\(\)", code)
+        assert re.search(r"confirmHere\(confirmEl, allowPrompt\(row, grant\)", code) and re.search(r"confirmHere\(confirmEl, resumePrompt\(\)", code)
         assert code.count("errorText(err)") >= 4  # every refusal, a 403 owner-only included, is shown through errorText, never swallowed
 
     def test_the_accessibility_button_and_the_guide_use_the_hosts_open_path(self):
@@ -284,3 +284,18 @@ def test_system_settings_links_are_allowed_exactly_and_nothing_else():
     main = (root / "electron" / "main.js").read_text()
     block = main[main.index('ipcMain.handle("bridge:open_external"'):][:1600]
     assert "policy.systemSettingsUrlAllowed(url)" in block
+
+
+class TestGrantLength:
+    def test_the_default_grant_ends_by_itself_and_each_entry_says_how_long_is_left(self, tmp_path):
+        out = node(tmp_path, """
+R.first = h.GRANTS[0].minutes;
+R.fallback = h.grantFor('nonsense').minutes;
+R.always = h.grantFor('always').minutes;
+R.timed = h.grantWord({ seconds_left: 125 });
+R.standing = h.grantWord({ name: 'Notes' });
+R.prompt = h.allowPrompt({ name: 'Notes' }, h.grantFor('60'));
+""")
+        assert out["first"] == 10 and out["fallback"] == 10 and out["always"] is None
+        assert out["timed"] == "3 min left" and out["standing"] == "until you remove it"
+        assert "Notes for 1 hour?" in out["prompt"]

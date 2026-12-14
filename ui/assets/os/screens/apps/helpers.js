@@ -67,8 +67,26 @@ export function errorText(err) {
   return err && err.message ? err.message : String(err);
 }
 
-export function allowPrompt(row) {
-  return 'Allow the model to read and operate ' + row.name + '? It will be able to see the text and buttons in ' + row.name + ' and to click, type and scroll there. Each action asks you first, unless auto approve is on in SETTINGS. It still can never drive a terminal, System Settings, a password manager or Dourmouse itself. You can remove ' + row.name + ' here at any time.';
+/* How long an ALLOW lasts. The first is the default: a grant that ends by itself. */
+export const GRANTS = [
+  { id: '10', minutes: 10, label: 'for 10 minutes' },
+  { id: '60', minutes: 60, label: 'for 1 hour' },
+  { id: 'always', minutes: null, label: 'until I remove it' },
+];
+
+export function grantFor(id) {
+  return GRANTS.find((g) => g.id === id) || GRANTS[0];
+}
+
+/* What an allow-list entry says about its own end (GET /api/os/apps/allowed). */
+export function grantWord(entry) {
+  const left = entry && entry.seconds_left;
+  if (typeof left !== 'number') return 'until you remove it';
+  return left < 60 ? 'under a minute left' : Math.ceil(left / 60) + ' min left';
+}
+
+export function allowPrompt(row, grant = GRANTS[0]) {
+  return 'Allow the model to read and operate ' + row.name + ' ' + grant.label.replace('I remove it', 'you remove it') + '? It will be able to see the text and buttons in ' + row.name + ' and to click, type and scroll there. Each action asks you first, unless auto approve is on in SETTINGS. It still can never drive a terminal, System Settings, a password manager or Dourmouse itself. You can remove ' + row.name + ' here at any time.';
 }
 
 export function resumePrompt() {
