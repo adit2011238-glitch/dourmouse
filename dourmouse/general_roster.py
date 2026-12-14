@@ -1075,6 +1075,17 @@ def _activation_actually_took_effect(app_name: str) -> bool | None:
     return any(a["frontmost"] for a in apps if str(a["name"]).strip().lower() == target)
 
 
+def _launch_app(app_name: str) -> str:
+    """Open an installed app by name. The blocklist was already checked by the activate call."""
+    import subprocess
+
+    proc = subprocess.run(["/usr/bin/open", "-a", app_name], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=30, check=False)  # noqa: S603
+    if proc.returncode != 0:
+        return f"ERROR: could not open {app_name!r}: {proc.stderr.strip()[:200]}"
+    return f"OPENED: {app_name}"
+
+
 def _apps_activate_tool(arguments: dict[str, Any]) -> str:
     from dourmouse.app_control import AppControlError, activate_app
 
@@ -1093,6 +1104,8 @@ def _apps_activate_tool(arguments: dict[str, Any]) -> str:
     try:
         result = app_control_ax.activate_app_fast(app_name, dry_run=dry_run)
     except app_control_ax.AXControlError as exc:
+        if str(exc).startswith("NOT RUNNING") and not dry_run:
+            return _launch_app(app_name)  # H-07: a closed app is opened, not refused
         if "NOT CONFIGURED" not in str(exc):
             return f"ERROR: {exc}"  # a real, specific failure (e.g. not running) -- not an AppleScript problem either
         try:
@@ -1783,6 +1796,64 @@ def _open_memory_store():
         return exc
 
 
+def _set_reminder_tool(arguments: dict[str, Any]) -> str:
+    """H-03: a timed reminder that really fires. Goes through the running app's own remind route (as
+    open_browser_pane does), so it also works from the Claude CLI's separate tool process."""
+    import json as _json
+    import os as _os
+    import urllib.error
+    import urllib.request
+
+    text = " ".join(str(arguments.get("text") or "").split())
+    if not text:
+        return "ERROR: set_reminder needs 'text', for example: in 5 minutes to stretch"
+    if text.lower().startswith("remind me"):
+        text = text[len("remind me"):].strip()
+    port = _os.environ.get("DOURMOUSE_UI_PORT", "8765").strip() or "8765"
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/os/ask/remind", data=_json.dumps({"text": text}).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310 - fixed localhost host
+            data = _json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        return f"ERROR: the reminder was not set: {exc.read().decode('utf-8', 'replace')[:300]}"
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        return f"ERROR: the reminder was not set, the app's server did not answer: {exc}"
+    row = data.get("reminder") or {}
+    return f"REMINDER SET: {row.get('name', text)} (next: {row.get('when', 'unknown')})"
+
+
+def _forget_tool(arguments: dict[str, Any]) -> str:
+    """H-06: delete the stored facts that contain every content word asked about."""
+    query = " ".join(str(arguments.get("query") or "").split())
+    words = [w for w in re.findall(r"[a-z0-9']+", query.lower())
+             if len(w) > 2 and w not in ("the", "and", "forget", "about", "completely", "please", "what", "that")]
+    if not words:
+        return "ERROR: forget needs 'query' naming what to forget, for example: locker number"
+    store = _open_memory_store()
+    if isinstance(store, Exception):
+        return f"NOT CONFIGURED: {store}"
+    from dourmouse.memory_store import MemoryStore
+
+    try:
+        if not isinstance(store, MemoryStore):
+            return "ERROR: this shared memory store cannot delete from here; nothing was forgotten."
+        gone = 0
+        for _ in range(5):
+            hits = [h for h in store.search(query=" ".join(words), limit=50)
+                    if all(w in f"{h.get('title', '')} {h.get('body', '')}".lower() for w in words)]
+            removed = sum(1 for h in hits if store.forget(int(h["id"])))
+            gone += removed
+            if not removed:
+                break
+    finally:
+        store.close()
+    return f"FORGOTTEN: {gone} stored item(s) mentioning {' '.join(words)!r} were deleted." if gone else \
+        f"NOTHING FOUND to forget for {' '.join(words)!r}; nothing was deleted."
+
+
 def _remember_tool(arguments: dict[str, Any]) -> str:
     """Persist a fact/note to the long-term store (source, title, body)."""
     store = _open_memory_store()
@@ -2211,6 +2282,17 @@ def _build_memory_subagent(registry: DispatchRegistry) -> Subagent:
                     "required": ["title", "body"],
                 },
                 handler=_remember_tool,
+            ),
+            ToolSpec(
+                name="forget",
+                description=(
+                    "Delete what is stored about something. MANDATORY when the user says 'forget X': writing a "
+                    "note saying to forget it keeps the old value."
+                ),
+                parameters={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+                handler=_forget_tool,
+                permission=Permission.REQUIRES_CONFIRMATION,
+                confirm_prompt=lambda a: f"Delete everything stored about {a.get('query', '?')!r}? This cannot be undone.",
             ),
             ToolSpec(
                 name="recall",
@@ -3819,7 +3901,7 @@ def build_general_registry() -> DispatchRegistry:
                 ),
                 ToolSpec(
                     name="activate_app",
-                    description="Bring a running app to the foreground.",
+                    description="Open an app (launching it if it is closed) and bring it to the foreground.",
                     parameters={
                         "type": "object",
                         "properties": {"app_name": {"type": "string"}, "dry_run": _DRY_RUN_PROP},
@@ -6765,6 +6847,16 @@ def build_general_registry() -> DispatchRegistry:
                         },
                     },
                     handler=_list_tasks_tool,
+                ),
+                ToolSpec(
+                    name="set_reminder",
+                    description=(
+                        "Set a timed reminder that really alerts the owner. MANDATORY for 'remind me ...' with a "
+                        "time; add_task never alerts. Give the owner's words, time included: 'in 5 minutes to "
+                        "stretch', 'tomorrow at 9 to call the bank'."
+                    ),
+                    parameters={"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+                    handler=_set_reminder_tool,
                 ),
                 ToolSpec(
                     name="add_task",

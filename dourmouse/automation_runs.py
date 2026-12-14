@@ -51,7 +51,10 @@ RESULT_WORDS = {"ok": "Done", "failed": "Failed", "parked": "Needs you", "runnin
 #: The five starting points. ``when`` is parsed by the same schedule parser the create sheet uses.
 TEMPLATES: list[dict[str, Any]] = [
     {"id": "morning_brief", "name": "Morning brief", "when": "every weekday at 7:30",
-     "trigger": {"type": "time"}, "action": {"type": "tool", "tool": "daily_digest", "arguments": {}}},
+     "trigger": {"type": "time"},
+     "action": {"type": "prompt", "owner": "",
+                "prompt": "Write my morning brief: today's calendar, my open tasks and reminders, and unread mail that "
+                          "needs me. Say plainly which of these you could not read. Do not send or change anything."}},
     {"id": "daily_security", "name": "Daily security check", "when": "daily at 18:00",
      "trigger": {"type": "time"},
      "action": {"type": "prompt", "owner": "security",

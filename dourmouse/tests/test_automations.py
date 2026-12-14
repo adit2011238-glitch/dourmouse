@@ -434,13 +434,9 @@ def test_templates_create_the_five_starting_points(server, store, tmp_path, monk
     assert [t["id"] for t in out["templates"]] == ["morning_brief", "daily_security", "downloads_tidy", "weekly_research", "bills_deadlines"]
     assert out["mail_trigger"] is False
     for t in runs.TEMPLATES:
-        if t["id"] == "morning_brief":
-            continue  # its tool lives in the real roster, not this stub registry
         status, made = post(server, api.create, template=t["id"], approve=True)
         assert made["automation"]["template"] == t["id"]
-    assert len(store.list()) == 4
-    with pytest.raises(ApiError, match="no tool called 'daily_digest'"):
-        post(server, api.create, template="morning_brief", approve=True)
+    assert len(store.list()) == 5
 
 
 def test_a_reminder_sentence_and_bad_input_are_handled_in_plain_words(server, store):

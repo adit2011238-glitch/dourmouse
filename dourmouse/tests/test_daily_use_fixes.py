@@ -522,3 +522,30 @@ class TestProjectInstructionsReachTheCliB044:
         out = dispatch._standing_instructions(msgs)
         assert "end with KIWI" in out and "BASE PROMPT" not in out
         assert dispatch._standing_instructions(msgs[:1]) == ""
+
+
+class TestHeavyTestFixes:
+    def test_a_do_not_clause_is_not_a_step(self):
+        from dourmouse.general_roster import build_general_registry
+        from dourmouse.planner import build_plan
+
+        assert build_plan("Draft an email to lee@example.com saying the report is ready. Do not send.",
+                          build_general_registry()) is None
+
+    def test_forget_deletes_only_facts_with_every_word(self, tmp_path, monkeypatch):
+        from dourmouse import general_roster
+        from dourmouse.memory_store import MemoryStore
+
+        db = tmp_path / "m.db"
+        monkeypatch.setattr(general_roster, "_open_memory_store", lambda: MemoryStore(db))
+        store = MemoryStore(db)
+        store.remember(source="agent", title="locker number", body="4417")
+        store.remember(source="agent", title="phone number", body="555")
+        assert general_roster._forget_tool({"query": "my locker number"}).startswith("FORGOTTEN: 1")
+        assert store.search(query="locker") == [] and store.search(query="phone")
+
+    def test_new_tools_are_not_read_as_documents(self):
+        from dourmouse import privacy
+
+        assert privacy.classify("set_reminder", {})[0] == privacy.classify("add_task", {})[0]
+        assert privacy.classify("forget", {})[0] == privacy.classify("add_task", {})[0]

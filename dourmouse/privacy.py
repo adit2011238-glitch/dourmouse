@@ -135,7 +135,7 @@ _T0_PREFIXES = ("research_",)
 #: entries, tasks, goals and file names as T1).
 _T1_TOOLS = frozenset({
     "list_calendar_events", "propose_time_slots", "create_calendar_event",
-    "list_tasks", "add_task", "complete_task", "schedule_recurring", "list_schedules", "cancel_schedule",
+    "list_tasks", "add_task", "set_reminder", "forget", "complete_task", "schedule_recurring", "list_schedules", "cancel_schedule",
     "list_files", "list_path", "delete_file", "librarian_find", "librarian_status", "librarian_proposals",
     "librarian_apply", "librarian_undo", "system_info", "check_connections", "repo_map", "write_path",
     "apply_search_replace", "apply_patch", "delete_path", "undo_last_change", "open_path", "open_file_preview",

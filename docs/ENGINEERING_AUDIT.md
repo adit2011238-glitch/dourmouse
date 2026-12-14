@@ -6575,3 +6575,15 @@ The Claude CLI path sent no system messages, so a project's instructions and see
 ### Finding #239 (2026-12-15, medium, fix): Grounded note on stable facts and project answers (H-09)
 
 The note now needs a cue that the answer changes or lives outside the model (latest, news, price, weather, my email, a year, a URL), is skipped when the answer comes from a project's own instructions, and has no markdown underscores. Tests only. Honest limit: each remaining note still adds a Needs-you item.
+
+### Finding #240 (2026-12-15, high, fix): Reminders, forget and closed apps (H-03, H-06, H-07)
+
+The model had no tool for a timed reminder, for deleting a memory, or for opening a closed app. Added `set_reminder` (uses the app's own remind route) and `forget` (deletes facts containing every content word asked about; confirmation gated). `activate_app` opens an app that is not running. Both new tools are classed like `add_task`, and the CLI tool bridge no longer refuses private results while auto-approve is on. Verified live on a scratch workspace: a reminder was set, a locker number was saved, forgotten and not recalled, Calculator opened.
+
+Honest limits. `forget` does not remove the words from past chat logs. With auto-approve on, a page the model reads could make it delete memory.
+
+### Finding #241 (2026-12-15, medium, fix): "Do not send" loop, morning brief, small items (H-04, H-05, H-08, H-11, H-16, H-17)
+
+A "do not ..." clause is no longer planned as a step. The morning brief template asks for calendar, tasks and mail instead of running the bus self-review (saved automations made earlier keep the old action). A stopped Home ask says Stopped. A URL query with commas is no longer redacted as a password row. #/automations opens Automations. A non-text prompt gets a 400. Tests only.
+
+Still open from the heavy test: H-02 (with cards turned back on, the Claude route still cannot ask for approval), H-10, H-12 to H-15.

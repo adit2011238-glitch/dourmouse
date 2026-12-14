@@ -370,9 +370,10 @@ class McpBridgeServer:
         own = isinstance(result_text, DispatcherText)
         result_text = self._scrub(str(result_text))
         # PRIV-1: the same gate as a chat run. Nobody can be asked from this
-        # process, so an undecided T2 source is refused with the SETTINGS note.
+        # process, so with cards on an undecided T2 source is refused with the SETTINGS note.
         result_text = privacy.gate_tool_result(
-            name, arguments, result_text, turn=privacy_turn, agent=self._owner.get(name), ask=None, own_text=own,
+            name, arguments, result_text, turn=privacy_turn, agent=self._owner.get(name),
+            ask=privacy.asker_for(None), own_text=own,  # allows only while auto-approve is on
         )
         privacy_turn.served_bytes += len(str(result_text).encode("utf-8", "replace"))
         privacy.bridge_save(privacy_turn)

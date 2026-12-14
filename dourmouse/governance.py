@@ -198,7 +198,7 @@ _AWS_SECRET = re.compile(r"(?<![A-Za-z0-9/+=])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=]
 # Phase H, R2B-08: a password manager or browser export row:
 # ``bank.com|bob|Tr0ub4dor&3`` or ``https://bank.com,bob,Tr0ub4dor&3``.
 _CREDENTIAL_ROWS = (
-    re.compile(r"(?<![\w.-])(?P<head>https?://[^\s,|]{3,200},[^\s,|]{1,120},)(?P<pw>[^\s,|]{6,128})"),
+    re.compile(r"(?<![\w.-])(?P<head>https?://[^\s,|=]{3,200},[^\s,|=]{1,120},)(?P<pw>[^\s,|]{6,128})"),
     re.compile(r"(?<![\w.-])(?P<head>(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}\|[^\s|]{1,120}\|)(?P<pw>[^\s|]{6,128})"),
 )
 

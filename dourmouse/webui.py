@@ -5897,7 +5897,8 @@ class _Handler(BaseHTTPRequestHandler):
         """The authorized half of /api/chat (user bound; thread-local cleared
         by the caller's finally)."""
         body = self._read_json_body()
-        prompt = (body.get("prompt") or "").strip()
+        prompt = body.get("prompt")
+        prompt = prompt.strip() if isinstance(prompt, str) else ""
         if not prompt:
             self._send_json({"error": "prompt is required"}, status=400)
             return

@@ -563,6 +563,9 @@ def find_agents_for_query(
     return scored[:limit]
 
 
+_NEGATION_ONLY = re.compile(r"^\s*(?:but\s+|and\s+)?(?:do not|don'?t|never|without)\b", re.IGNORECASE)
+
+
 def build_plan(prompt: str, registry: Any, max_steps: int = 6) -> list[dict[str, Any]] | None:
     """Build a numbered subtask plan for a multi-step prompt, or None.
 
@@ -595,6 +598,13 @@ def build_plan(prompt: str, registry: Any, max_steps: int = 6) -> list[dict[str,
         # Single clause but multi-step language ("search X then summarize"):
         # treat the whole prompt as one planned step for visibility.
         pieces = [prompt]
+
+    # "Do not send." is a limit on the step before it, not a step of its own (H-04: it was run as one, so the
+    # draft was written again and again and the reply ended with a note about a step never run).
+    wanted = [p for p in pieces if not _NEGATION_ONLY.match(p)]
+    if len(wanted) < len(pieces) and len(wanted) < 2:
+        return None
+    pieces = wanted
 
     steps: list[dict[str, Any]] = []
     for i, piece in enumerate(pieces[:max_steps], 1):
