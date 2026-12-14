@@ -109,7 +109,7 @@ def pick_device(runner: Runner = subprocess.run) -> str:
     ready = [d for d in found if d["state"] == "device" and (not want or d["serial"] == want)]
     address = wireless.saved_address()
     if address and not ready and (not want or want == address):
-        run(["connect", address], runner=runner, lenient=True)
+        address = wireless.reconnect(runner) or address
         found = devices(runner)
         ready = [d for d in found if d["state"] == "device" and (not want or d["serial"] == want)]
     if len(ready) > 1 and any(d["serial"] == address for d in ready):
@@ -126,7 +126,7 @@ def pick_device(runner: Runner = subprocess.run) -> str:
     if found:
         raise AppDriverError("unavailable", f"the phone is {found[0]['state']}, not ready")
     if address:
-        raise AppDriverError("unavailable", f"the phone did not answer at {address}: check Tailscale is on for both, or plug it in and run wireless setup again (a reboot turns it off).")
+        raise AppDriverError("unavailable", f"the phone did not answer at {address}: check Tailscale is on for both. After a phone restart, switch on Wireless debugging (same Wi-Fi), or plug it in and run wireless setup again.")
     raise AppDriverError("unavailable", "no phone is connected: plug it in and turn on USB debugging.")
 
 

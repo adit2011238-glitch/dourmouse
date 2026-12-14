@@ -3,7 +3,11 @@
 ``python -m dourmouse.phone_driver.wireless setup`` is run once by the owner with the phone plugged in. It switches
 the phone's adb to TCP and remembers its private address. From then on ``adb.py`` connects to that address when no
 cable is there. Only private and Tailscale (100.64.0.0/10) addresses are accepted, so nothing here can point adb at
-the open internet. The phone forgets TCP mode when it reboots: plug it in and run ``setup`` again.
+the open internet.
+
+A reboot closes TCP mode. No cable is needed if Android 11's Wireless debugging is on: it picks a new random port
+each time, so :func:`reconnect` looks for that port on the saved phone address and checks the hardware serial
+before using it. ``pair`` is for a phone that does not already trust this Mac: the owner types the code.
 """
 
 from __future__ import annotations
@@ -12,7 +16,11 @@ import ipaddress
 import json
 import os
 import re
+import socket
+import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from dourmouse.app_driver.errors import AppDriverError
@@ -23,6 +31,11 @@ PORT = 5555
 SERVER_PORT = "5038"
 _PRIVATE = [ipaddress.ip_network(n) for n in ("100.64.0.0/10", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 _TAILNET = _PRIVATE[0]
+#: Where Android puts the Wireless debugging port.
+SCAN_PORTS = range(30000, 50000)
+SCAN_WORKERS = 200  # macOS allows 256 open files by default
+RESCAN_AFTER = 60.0  # status is asked often, so an unreachable phone is not searched on every call
+_scanned: dict[tuple[str, str], float] = {}
 
 
 def config_file() -> Path:
@@ -44,24 +57,100 @@ def check_address(address: str) -> str:
     return f"{ip}:{number}"
 
 
-def saved_address() -> str:
-    """The phone's saved address, or "" when cable-free use was never set up (or the file is unusable)."""
+def _saved() -> dict[str, str]:
     try:
         data = json.loads(config_file().read_text(encoding="utf-8"))
-        return check_address(str(data["address"]))
-    except (OSError, ValueError, KeyError, TypeError, AppDriverError):
-        return ""
+        return {"address": check_address(str(data["address"])), "serial": str(data.get("serial") or "")}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, AppDriverError):
+        return {}
 
 
-def save(address: str) -> str:
+def saved_address() -> str:
+    """The phone's saved address, or "" when cable-free use was never set up (or the file is unusable)."""
+    return _saved().get("address", "")
+
+
+def save(address: str, serial: str = "") -> str:
     address = check_address(address)
     path = config_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"address": address}), encoding="utf-8")
+    tmp.write_text(json.dumps({"address": address, "serial": serial}), encoding="utf-8")
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
     return address
+
+
+def _probe(host: str, port: int, timeout: float = 2.0) -> str:
+    """"open", "closed" (the phone answered) or "silent" (nothing came back)."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return "open"
+    except ConnectionRefusedError:
+        return "closed"
+    except OSError:
+        return "silent"
+
+
+def open_ports(host: str, ports=SCAN_PORTS) -> list[int]:
+    """Listening ports on the phone. A phone that does not answer at all is not scanned."""
+    if _probe(host, PORT) == "silent":
+        return []
+    with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as pool:
+        states = pool.map(lambda p: (p, _probe(host, p)), ports)
+        return [p for p, state in states if state == "open"]
+
+
+def _is_our_phone(address: str, serial: str, runner) -> bool:
+    from dourmouse.phone_driver import adb
+
+    try:
+        out = adb.run(["connect", address], runner=runner, lenient=True)
+        if "connected to" not in out:
+            return False
+        found = adb.run(["shell", "getprop", "ro.serialno"], serial=address, runner=runner, _retry=1).strip()
+    except AppDriverError:
+        return False
+    if serial and found != serial:
+        adb.run(["disconnect", address], runner=runner, lenient=True)
+        return False
+    return True
+
+
+def reconnect(runner=subprocess.run, scan=open_ports) -> str:
+    """Connect to the phone without a cable: the saved port first, then wherever Wireless debugging moved to.
+
+    Returns the address now connected, or "" when the phone could not be reached.
+    """
+    saved = _saved()
+    if not saved:
+        return ""
+    address, serial = saved["address"], saved["serial"]
+    if _is_our_phone(address, serial, runner):
+        return address
+    if not serial:  # an address saved without a serial cannot be checked, so no other port is trusted
+        return ""
+    host = address.rsplit(":", 1)[0]
+    key = (str(config_file()), host)
+    if time.monotonic() - _scanned.get(key, -RESCAN_AFTER) < RESCAN_AFTER:
+        return ""
+    _scanned[key] = time.monotonic()
+    for port in scan(host):
+        candidate = f"{host}:{port}"
+        if candidate != address and _is_our_phone(candidate, serial, runner):
+            return save(candidate, serial)
+    return ""
+
+
+def pair(address: str) -> int:
+    """Pair with the code the phone shows under Wireless debugging. adb asks the owner for it; it is never stored."""
+    from dourmouse.phone_driver import adb
+
+    binary = adb.find_adb()
+    if binary is None:
+        raise AppDriverError("unavailable", "adb is not installed on this Mac (brew install android-platform-tools).")
+    env = {**os.environ, "ANDROID_ADB_SERVER_PORT": SERVER_PORT}
+    return subprocess.run([binary, "pair", check_address(address)], env=env, check=False).returncode
 
 
 def phone_address(serial: str, runner=None) -> str:
@@ -89,8 +178,11 @@ def setup(runner=None) -> str:
     if len(usb) != 1:
         raise AppDriverError("unavailable", "plug in exactly one phone by USB, with USB debugging on, then run setup again")
     address = phone_address(usb[0], runner)
+    serial = adb.run(["shell", "getprop", "ro.serialno"], serial=usb[0], **kw).strip()
+    # keep Android from putting Tailscale to sleep when the screen is off; harmless if it is not installed yet
+    adb.run(["shell", "cmd", "deviceidle", "whitelist", "+com.tailscale.ipn"], serial=usb[0], lenient=True, **kw)
     adb.run(["tcpip", str(PORT)], serial=usb[0], **kw)
-    return save(address)
+    return save(address, serial)
 
 
 def off(runner=None) -> None:
@@ -115,10 +207,19 @@ def main(argv: list[str]) -> int:
         elif command == "off":
             off()
             print("Cable-free use is off.")
+        elif command == "pair":
+            if len(argv) != 2:
+                print("usage: python -m dourmouse.phone_driver.wireless pair IP:PORT")
+                return 2
+            return pair(argv[1])
+        elif command == "connect":
+            found = reconnect()
+            print(f"Connected at {found}." if found else "Could not reach the phone.")
+            return 0 if found else 1
         elif command == "status":
             print(saved_address() or "not set up")
         else:
-            print("usage: python -m dourmouse.phone_driver.wireless setup|status|off")
+            print("usage: python -m dourmouse.phone_driver.wireless setup|connect|pair|status|off")
             return 2
     except AppDriverError as exc:
         print(f"Failed: {exc}")
