@@ -6507,3 +6507,11 @@ Naming lesson. A tool named `app_recipe_run` took routing from the system agent 
 Verification. `test_app_recipes.py` (14 tests: allow list, kill switch, argument injection, dry run, paths, drafts never sent, gating). Full local suite 11035 passed before the rename; the 3 failures it showed are fixed and the routing, roster and agent tests pass (1293).
 
 Honest limits. Recipes were not run against the real apps: the scripts are tested for what they pass and refuse, not for what Notes, Calendar or Mail do with them, and Automation permission per app has not been granted. That live check needs the owner at the Mac. Open for PL-11: strip countdown and grant sheet, screen capture fallback, the 25-task benchmark, task log.
+
+### Finding #230 (2026-12-14, low, fix): Two CI test faults, a timing race on macOS and test ids too long for Windows
+
+What was wrong. Run 47777371791: macOS failed one test, `test_heartbeat_survives_a_raising_call`, which gave the heartbeat only 80 ms to fire. Windows hit 8 setup errors because four parametrized governance tests used 200,000 character strings as their test ids, and pytest puts the id in an environment variable capped at 32,767 characters.
+
+What changed. The raising call now sleeps 0.5 s; the governance cases have short ids.
+
+Honest limits. Windows still has 143 failing tests in the same run, mostly POSIX assumptions (file modes, `.venv/bin` paths, `O_NOFOLLOW`, `fcntl`). Not fixed here.

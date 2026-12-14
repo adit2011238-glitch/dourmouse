@@ -2952,7 +2952,7 @@ class TestCallWithRetryHeartbeat:
 
         class _BoomCompletions:
             def create(self, **kwargs):
-                time.sleep(0.08)
+                time.sleep(0.5)  # many heartbeat intervals, so a loaded runner still gets one in
                 raise RuntimeError("model call failed")
 
         class _BoomClient:

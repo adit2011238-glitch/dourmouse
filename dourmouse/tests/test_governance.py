@@ -294,7 +294,8 @@ class TestDlpFilter:
     def test_the_name_stays_visible_so_the_model_can_see_what_was_removed(self):
         assert DlpFilter().redact("db_password: hunter2hunter2")[0] == "db_password: [REDACTED:SECRET_ASSIGNMENT]"
 
-    @pytest.mark.parametrize("blob", ["A1b2" * 50_000, "a" * 200_000, "key" * 60_000, ("token=" + "x" * 30) * 3000])
+    @pytest.mark.parametrize("blob", ["A1b2" * 50_000, "a" * 200_000, "key" * 60_000, ("token=" + "x" * 30) * 3000],
+                             ids=["mixed", "one_letter", "repeated_word", "repeated_assignment"])  # the text itself is too long for a Windows env var
     def test_a_long_run_of_letters_and_digits_does_not_hang(self, blob):
         """Finding #136: the first version of the assignment pattern backtracked
         on this input and did not finish in minutes. Base64 in a tool result is
