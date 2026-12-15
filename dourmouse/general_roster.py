@@ -4049,7 +4049,7 @@ def build_general_registry() -> DispatchRegistry:
         _subagent(
             "phone_driver",
             "General",
-            "Drives the owner's spare Android phone over USB: reads the controls on screen (snapshot), then opens "
+            "Drives the owner's spare Android phone over USB or Tailscale: reads the controls on screen (snapshot), then opens "
             "an app, taps, types, swipes or presses back/home by element id. Only for apps on the owner's phone "
             "allow list; every act needs confirmation and the stop switch halts it at once. Work in a loop: "
             "phone_driver_status (is it ready, is the screen on; if off ask to wake it), then phone_driver_snapshot "
@@ -4057,7 +4057,13 @@ def build_general_registry() -> DispatchRegistry:
             "the screen changed as intended. If it did not, retry once a different way (another element, scroll, "
             "back) and then stop and tell the owner what is on screen. Never retry a refused act, never type "
             "passwords or codes, never try to reach a denied app, and stop if the screen shows a login or payment "
-            "page the owner did not ask for.",
+            "page the owner did not ask for. Fastest first: to look something up use phone_driver_search (one "
+            "intent and the page text, about 2 seconds) instead of tapping and typing, which takes ten phone calls "
+            "and breaks easily; to open an app use phone_driver_open; read the screen with phone_driver_snapshot "
+            "(about 2 seconds) and use phone_driver_look (a screenshot described in words, about 7 seconds) only "
+            "when the snapshot is empty, which is the case for web pages and games. The screen turns off after "
+            "30 seconds, so wake it at the start of every flow and check it again before each act. A permission "
+            "pop-up on the phone is the owner's to answer: tell them and wait, never tap it.",
             build_phone_driver_tools(),
         )
     )
