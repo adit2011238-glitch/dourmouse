@@ -765,3 +765,160 @@ def call_gemini(
     if finish and finish not in _CLEAN_FINISH:
         text += f"\n\n[gemini: stopped early — finishReason={finish}]"
     return text
+
+
+# --------------------------------------------------------------------------- #
+# Tool calling (2026-12-15)
+# --------------------------------------------------------------------------- #
+# ``call_gemini`` is one tool-less text call. The dispatch loop needs the real thing when Gemini is the backend
+# a turn falls back to (Ollama Cloud answering 402): the agent's tools as ``functionDeclarations``, the model's
+# ``functionCall`` parts back as tool calls, and the tool results sent on as ``functionResponse`` parts.
+
+import itertools as _itertools
+
+_SCHEMA_KEEP = {"type", "properties", "required", "enum", "description", "items", "format", "nullable"}
+_call_ids = _itertools.count(1)
+_raw_calls: dict[str, dict[str, Any]] = {}  # call id -> the exact functionCall part (carries thoughtSignature)
+
+
+def _clean_schema(node: Any) -> Any:
+    """Gemini accepts an OpenAPI subset: drop what it rejects (additionalProperties, default, $schema, ...)."""
+    if isinstance(node, list):
+        return [_clean_schema(n) for n in node]
+    if not isinstance(node, dict):
+        return node
+    out: dict[str, Any] = {}
+    for key, value in node.items():
+        if key == "properties" and isinstance(value, dict):
+            out[key] = {k: _clean_schema(v) for k, v in value.items()}
+        elif key in _SCHEMA_KEEP:
+            out[key] = _clean_schema(value)
+    if isinstance(out.get("type"), str):
+        out["type"] = out["type"].lower()
+    if out.get("type") == "object" and "properties" not in out:
+        out["properties"] = {}
+    return out
+
+
+def tool_declarations(tools: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    decls = []
+    for t in tools or []:
+        fn = t.get("function") if isinstance(t, dict) else None
+        if not isinstance(fn, dict) or not fn.get("name"):
+            continue
+        decl: dict[str, Any] = {"name": fn["name"], "description": str(fn.get("description") or "")[:1024]}
+        params = _clean_schema(fn.get("parameters") or {})
+        if isinstance(params, dict) and params.get("properties"):
+            decl["parameters"] = params
+        decls.append(decl)
+    return decls
+
+
+def messages_to_contents(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None]:
+    """OpenAI-shaped chat messages to Gemini ``contents`` plus the system text."""
+    system = "\n".join(str(m.get("content", "")) for m in messages if m.get("role") == "system") or None
+    names: dict[str, str] = {}
+    contents: list[dict[str, Any]] = []
+
+    def add(role: str, parts: list[dict[str, Any]]) -> None:
+        if not parts:
+            return
+        if contents and contents[-1]["role"] == role:
+            contents[-1]["parts"].extend(parts)
+        else:
+            contents.append({"role": role, "parts": parts})
+
+    for m in messages:
+        role = m.get("role")
+        text = m.get("content")
+        if role == "user":
+            add("user", [{"text": str(text or "")}])
+        elif role == "assistant":
+            parts: list[dict[str, Any]] = [{"text": text}] if isinstance(text, str) and text.strip() else []
+            for tc in m.get("tool_calls") or []:
+                fn = tc.get("function", {}) if isinstance(tc, dict) else getattr(tc, "function", None)
+                name = fn.get("name") if isinstance(fn, dict) else getattr(fn, "name", "")
+                raw_args = fn.get("arguments") if isinstance(fn, dict) else getattr(fn, "arguments", "")
+                tc_id = tc.get("id") if isinstance(tc, dict) else getattr(tc, "id", "")
+                try:
+                    args = json.loads(raw_args) if isinstance(raw_args, str) and raw_args else (raw_args or {})
+                except ValueError:
+                    args = {}
+                names[str(tc_id)] = str(name)
+                part = dict(_raw_calls.get(str(tc_id)) or {"functionCall": {"name": name, "args": args}})
+                parts.append(part)
+            add("model", parts)
+        elif role == "tool":
+            add("user", [{"functionResponse": {"name": names.get(str(m.get("tool_call_id")), "tool"),
+                                               "response": {"result": str(text or "")}}}])
+    if not contents:
+        contents = [{"role": "user", "parts": [{"text": "(no message)"}]}]
+    return contents, system
+
+
+def call_gemini_tools(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None,
+    *,
+    model: str | None = None,
+    max_tokens: int | None = None,
+    on_usage: Callable[[dict[str, int]], None] | None = None,
+    timeout: float = _DEFAULT_TIMEOUT,
+    base_url: str | None = None,
+    transport: GeminiTransport | None = None,
+) -> tuple[str, list[dict[str, Any]]]:
+    """One Gemini turn with the tools attached. Returns ``(text, calls)`` where each call is
+    ``{"id", "name", "arguments"}`` (arguments as a JSON string, the shape the dispatch loop reads)."""
+    key = _require_key()
+    resolved_model = _resolve_model(model)
+    send = transport or _urllib_transport
+    timeout = max(_MIN_TIMEOUT, min(float(timeout), _MAX_TIMEOUT))
+    contents, system = messages_to_contents(messages)
+    body: dict[str, Any] = {"contents": contents}
+    if system and system.strip():
+        body["systemInstruction"] = {"parts": [{"text": system}]}
+    decls = tool_declarations(tools)
+    if decls:
+        body["tools"] = [{"functionDeclarations": decls}]
+    capped = _clamp_max_tokens(max_tokens)
+    if capped is not None:
+        body["generationConfig"] = {"maxOutputTokens": capped}
+    from dourmouse import privacy
+
+    privacy.record_egress(backend="gemini", model=resolved_model, messages=[body], origin="gemini")
+    lines = send(_endpoint(resolved_model, base_url), data=json.dumps(body).encode("utf-8"),
+                 headers=_headers(key), timeout=timeout)
+    chunks: list[str] = []
+    calls: list[dict[str, Any]] = []
+    last_usage: dict[str, int] = {}
+    finish = ""
+    blocked = ""
+    for payload in _iter_sse_payloads(lines):
+        _raise_if_error(payload)
+        blocked = _block_reason(payload) or blocked
+        answers, _thoughts = _split_parts(payload)
+        chunks.extend(answers)
+        for cand in payload.get("candidates") or []:
+            content = cand.get("content") if isinstance(cand, dict) else None
+            for part in (content or {}).get("parts") or []:
+                fc = part.get("functionCall") if isinstance(part, dict) else None
+                if isinstance(fc, dict) and fc.get("name"):
+                    cid = f"gem_{next(_call_ids)}"
+                    _raw_calls[cid] = dict(part)
+                    calls.append({"id": cid, "name": str(fc["name"]),
+                                  "arguments": json.dumps(fc.get("args") or {})})
+        usage = _extract_usage(payload)
+        if usage:
+            last_usage = usage
+        finish = _finish_reason(payload) or finish
+    if on_usage and last_usage:
+        try:
+            on_usage(last_usage)
+        except Exception:  # noqa: BLE001
+            pass
+    text = "".join(chunks)
+    if not text and not calls:
+        if blocked:
+            raise RuntimeError(f"Gemini refused the prompt before generating: blockReason={blocked}. Nothing was generated.")
+        raise RuntimeError(f"Gemini returned no output (honest). finishReason={finish or 'none'}")
+    return text, calls

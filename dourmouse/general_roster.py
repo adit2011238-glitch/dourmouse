@@ -4972,7 +4972,14 @@ def build_general_registry() -> DispatchRegistry:
     for _peer_tool in build_peer_tools(registry, _delegate_tool):
         registry.extend_subagent("messenger", _peer_tool)
 
-    registry.register_subagent(_build_memory_subagent(registry))
+    # Dourmouse's OWN Projects (list, read, add a context paragraph) live with the memory agent, so a "send this
+    # to my project" request goes to Dourmouse's store and never to Freebuff (a separate app).
+    from dataclasses import replace as _replace
+
+    from dourmouse.project_tools import build_project_tool_specs
+
+    _mem = _build_memory_subagent(registry)
+    registry.register_subagent(_replace(_mem, tools=tuple(_mem.tools) + tuple(build_project_tool_specs())))
 
     # -- v2.4 coding subagents, one per LLM backend -------------------- #
     # v4.0: code_ollama routes to the Ollama backend (Ollama Cloud with the
@@ -5071,8 +5078,9 @@ def build_general_registry() -> DispatchRegistry:
     registry.register_subagent(
         _subagent(
             "freebuff",
-            "Projects",
-            "Freebuff Desktop — read threads/projects/notes/skills AND dispatch tasks into new Freebuff threads.",
+            "Freebuff",
+            "Freebuff Desktop, a SEPARATE third-party app (not Dourmouse's Projects): read its threads/projects/notes/skills "
+            "and dispatch tasks into its threads. Use only when the owner names Freebuff.",
             build_freebuff_tool_specs(),
         )
     )
@@ -7305,8 +7313,8 @@ def build_general_registry() -> DispatchRegistry:
             "Each task is {prompt, agent?, model?, label?}. 'agent' names a "
             "roster specialist (mail, research_info, news, markets, ...) and "
             "gives that task the real tools; omit it for a plain question. "
-            "'model' may ask for 'gemini' (one call, no tools) for public "
-            "work only; omit it and routing is automatic. Every model is a "
+            "'model' is ignored: every task runs with the agent's real "
+            "tools (including web_search and fetch_url). Every model is a "
             "cloud model: a task for mail, memory, files, money or your repos "
             "runs with that agent's tools behind the privacy gate (the "
             "owner's consent per source, placeholders for identifiers). "

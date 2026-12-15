@@ -6598,6 +6598,14 @@ What changed. The panel now says so on that page and points to Open externally. 
 
 Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
 
+### Finding #243 (2026-12-15, high, fix): One routing rule, tools on every backend, untrusted-content labels, Dourmouse Projects vs Freebuff
+
+Why. A delegated "research X" ran as one tool-less Gemini call and came back unsourced. The Gemini client also ignored tools, so a turn that fell back to it after Ollama Cloud answered 402 could not search or fetch (`GeminiClient._create`). A request to send context to "the project" went to the Freebuff agent, which was registered under the domain "Projects"; Dourmouse's own Projects store had no model tools at all.
+
+What changed. `model_delegation._backend_for` always returns the roster; the task's `model` hint is ignored. `gemini_backend.call_gemini_tools` sends the agent's tools as function declarations and returns function calls; `GeminiClient` uses it when tools are attached. `dispatch.label_untrusted_result` wraps web, search, mail and Drive results as untrusted data on the way to the model. The existing action ledger (`execution_policy`) already records every send, delete and spend; a test pins that. New `project_tools.py` (`project_list`, `project_get`, `project_add_context`) on the memory agent; Freebuff is renamed to domain "Freebuff" and described as a separate app. Tests: `test_routing_simplified.py`, `test_project_tools.py`.
+
+Honest limits. Gemini function calling is covered by a stubbed-transport test only, not a live call. The Browser footer text was already fixed in #242; the screenshot showed the old text because the open window had not reloaded. The running Python server must be restarted to pick up the routing change.
+
 ### Finding #231 (2026-12-14, low, CI policy): The Windows suite reports but no longer fails the run
 
 Why. Run 47777371791 had 143 Windows failures, mostly POSIX assumptions (file modes, `.venv/bin` paths, `O_NOFOLLOW`, `fcntl`). Dourmouse is a Mac app and no Windows port is planned.
