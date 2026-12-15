@@ -19,7 +19,7 @@ import { states } from '../../kit/states.js';
 import { confirmHere } from '../../kit/confirm-card.js';
 import { agoLabel, clock } from '../../kit/format.js';
 import { isAbort } from '../../core/api.js';
-import { trustView, killView, runningRows, logRows, errorText, allowPrompt, resumePrompt, GRANTS, grantFor, grantWord } from './helpers.js';
+import { trustView, killView, switchView, runningRows, logRows, errorText, allowPrompt, resumePrompt, GRANTS, grantFor, grantWord } from './helpers.js';
 import { PERMISSIONS, openPane, readSeen, markSeen } from './walkthrough.js';
 
 const reloaders = new WeakMap();
@@ -148,7 +148,9 @@ export default {
 
       const k = killView(st.status.kill);
       killEl.dataset.state = 'populated';
-      setHtml(killEl, html`<div class="kv"><span>Kill switch</span><b><span class="tag ${k.engaged ? 'bad' : 'ok'}">${k.word}</span></b></div>
+      const sw = switchView(st.status.kill);
+      setHtml(killEl, html`<div class="kv"><span>${sw.label}</span><b><button type="button" class="os-switch" role="switch" aria-checked="${sw.on ? 'true' : 'false'}" aria-label="${sw.label}" data-oneplus-switch data-on="${sw.on ? '1' : '0'}" data-spec="Stops or resumes the OnePlus and all app driving at once. Your own click only: the model has no way to turn it back on."><i></i></button></b></div>
+        <div class="kv"><span>Kill switch</span><b><span class="tag ${k.engaged ? 'bad' : 'ok'}">${k.word}</span></b></div>
         <div class="muted apps-help">${k.line}</div>
         ${k.engaged ? html`<div class="apps-btns"><button type="button" class="os-btn" data-resume data-spec="Releases the kill switch after asking. Only the owner can resume; the model has no way to.">RESUME</button></div>` : ''}
         <div class="muted apps-help">Only you can resume driving, and only from the Dourmouse app window. The model can stop itself but never resume.</div>`);
@@ -253,6 +255,17 @@ export default {
       });
     }
 
+    /* The OnePlus switch: your own click turns app driving on or off at once (POST /api/os/phone_driver/switch). */
+    async function toggleSwitch(on) {
+      try {
+        await ctx.api.post('/api/os/phone_driver/switch', { on });
+        note(on ? 'OnePlus and app driving are on.' : 'OnePlus and app driving are stopped.', 'ok');
+      } catch (err) {
+        note('Could not change the switch: ' + errorText(err), 'error');
+      }
+      await loadStatus();
+    }
+
     function resume() {
       confirmHere(confirmEl, resumePrompt(), async () => {
         try {
@@ -273,6 +286,8 @@ export default {
       const al = e.target.closest('[data-allow]');
       if (al) return allowApp(Number(al.dataset.allow));
       if (e.target.closest('[data-resume]')) return resume();
+      const sw = e.target.closest('[data-oneplus-switch]');
+      if (sw) return toggleSwitch(sw.dataset.on !== '1');
       return undefined;
     });
 

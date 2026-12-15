@@ -193,6 +193,12 @@ def press_key(key: str, *, dry_run: bool = False, actor: str = "model", runner: 
 
 
 def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
+    from dourmouse.phone_driver import names
+
+    if names.needs_resolving(package):
+        # an app name ("camera") or a wrong guess (com.android.camera): pick what is installed, OnePlus first
+        serial = _ready(runner)
+        package = names.resolve(package, names.installed_packages(serial, runner))
     package = adb.check_package(package)
     policy.check_drivable(package)  # denied or not allowed: refused before the phone is touched
     serial = _ready(runner)
@@ -289,7 +295,7 @@ def _read_results(serial: str, runner: Runner) -> list[str]:
 
 
 def _devtools_text(serial: str, runner: Runner, cdp) -> str:
-    """Wait for the search tab Dourmouse just opened, read its text, close it. Only that tab is touched."""
+    """Wait for the search tab Dourmouse just opened and read its text. The tab is left open."""
     with cdp.forwarded(serial, None if runner is subprocess.run else runner) as port:
         for _ in range(10):
             mine = [t for t in cdp.tabs(port) if "google.com/search" in t.get("url", "")]
@@ -297,8 +303,7 @@ def _devtools_text(serial: str, runner: Runner, cdp) -> str:
                 tab = mine[0]
                 text = cdp.page_text(port, tab["id"])
                 if len(text) > 300:
-                    cdp.close_tab(port, tab["id"])
-                    return text
+                    return text  # the tab stays open: the owner may want to read the page too
             time.sleep(0.8)
     return ""
 

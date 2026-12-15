@@ -22,7 +22,7 @@ class _Answering:
         self.chat = type("_Chat", (), {"completions": _C()})()
 
 
-class _Refusing402:
+class OllamaNativeClient:  # same class name as the real client, so the backend label matches
     def __init__(self):
         class _C:
             def create(self, **kw):
@@ -64,7 +64,7 @@ def test_402_falls_back_to_gemini_with_the_same_tools(monkeypatch):
     monkeypatch.setattr(dispatch, "_new_gemini_fallback_client", lambda: gemini)
     tools = [{"type": "function", "function": {"name": "web_search", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
     out = dispatch._call_with_retry_inner_impl(
-        _Refusing402(), model="m", messages=[{"role": "user", "content": "hi"}], tools=tools, config=None
+        OllamaNativeClient(), model="m", messages=[{"role": "user", "content": "hi"}], tools=tools, config=None
     )
     assert out.choices[0].message.content == "from gemini"
     assert _tool_names(gemini.calls[0]) == {"web_search"}
@@ -146,3 +146,89 @@ def test_claude_turn_timeout_is_long_and_configurable(monkeypatch):
     assert dispatch.claude_orchestrator_timeout() == 1800
     monkeypatch.setenv("DOURMOUSE_CLAUDE_TIMEOUT", "abc")
     assert dispatch.claude_orchestrator_timeout() == 900
+
+
+# ---- a refused backend is skipped for a while; errors are plain (2026-12-15) ------------------------------------
+
+def _fallback_env(monkeypatch, gemini):
+    monkeypatch.delenv("DOURMOUSE_FALLBACK_DISABLED", raising=False)
+    monkeypatch.setenv("DOURMOUSE_ORCHESTRATOR_MODE", "off")
+    monkeypatch.setattr("dourmouse.gemini_backend.gemini_configured", lambda: True)
+    monkeypatch.setattr(dispatch, "_new_gemini_fallback_client", lambda: gemini)
+    dispatch.reset_backend_health()
+
+
+def _call_once(client):
+    return dispatch._call_with_retry_inner_impl(
+        client, model="m", messages=[{"role": "user", "content": "hi"}], tools=[], config=None)
+
+
+def test_a_402_backend_is_skipped_on_the_next_turn(monkeypatch):
+    gemini = _Answering("from gemini")
+    _fallback_env(monkeypatch, gemini)
+
+    class _Counting(OllamaNativeClient):
+        calls = 0
+
+        def __init__(self):
+            super().__init__()
+            outer = self
+            inner = self.chat.completions
+
+            class _C:
+                def create(self, **kw):
+                    outer.calls += 1
+                    return inner.create(**kw)
+
+            self.chat = type("_Chat", (), {"completions": _C()})()
+
+    _Counting.__name__ = "OllamaNativeClient"
+    ollama = _Counting()
+    assert _call_once(ollama).choices[0].message.content == "from gemini"
+    assert ollama.calls == 1
+    assert _call_once(ollama).choices[0].message.content == "from gemini"
+    assert ollama.calls == 1  # not asked again: it was refused a moment ago
+
+
+def test_the_refusal_is_forgotten_after_the_cooldown(monkeypatch):
+    gemini = _Answering("from gemini")
+    _fallback_env(monkeypatch, gemini)
+    _call_once(OllamaNativeClient())
+    assert dispatch._backend_dead_reason("Ollama Cloud")
+    dispatch._dead_backends["Ollama Cloud"] = (0.0, "it has no credit left")
+    assert dispatch._backend_dead_reason("Ollama Cloud") is None
+
+
+def test_the_error_names_what_was_tried_in_plain_words(monkeypatch):
+    class _Dead(OllamaNativeClient):
+        pass
+
+    failing_gemini = OllamaNativeClient()
+    monkeypatch.delenv("DOURMOUSE_FALLBACK_DISABLED", raising=False)
+    monkeypatch.setenv("DOURMOUSE_ORCHESTRATOR_MODE", "off")
+    monkeypatch.setattr("dourmouse.gemini_backend.gemini_configured", lambda: True)
+    monkeypatch.setattr(dispatch, "_new_gemini_fallback_client", lambda: failing_gemini)
+    dispatch.reset_backend_health()
+    try:
+        _call_once(OllamaNativeClient())
+    except dispatch.BackendUnavailableError as exc:
+        msg = str(exc)
+    assert "Ollama Cloud could not be used because it has no credit left" in msg
+    assert "Gemini" in msg and "HTTP Error" not in msg
+
+
+def test_already_done_claim_is_detected():
+    for t in ("That's already done.", "I've already looked them up.", "Already sent it yesterday."):
+        assert dispatch._claims_already_done(t), t
+    assert not dispatch._claims_already_done("Here are the results I just fetched.")
+
+
+def test_an_already_done_reply_with_no_tool_gets_an_honest_note():
+    from dourmouse.general_roster import build_general_registry
+
+    client = _Answering("That's already done.")
+    out = dispatch.run_dispatch_messages(
+        [{"role": "user", "content": "look them up again"}], build_general_registry(),
+        client=client, forced_agent="research_info",
+    )
+    assert "no tool ran for this reply" in out["final_text"]

@@ -25,6 +25,12 @@ export function killView(kill) {
   return { engaged: true, word: 'engaged', line: 'The model cannot drive any app. ' + (bits.length ? bits.join('. ') + '.' : 'No reason was recorded.') };
 }
 
+/* The OnePlus on/stopped switch: on means the kill switch is not engaged. */
+export function switchView(kill) {
+  const on = !(kill && typeof kill === 'object' && kill.engaged);
+  return { on, word: on ? 'on' : 'stopped', label: 'OnePlus: ' + (on ? 'on' : 'stopped') };
+}
+
 /* Running apps, allowed first, then the rest by name, denied last. */
 export function runningRows(running) {
   const rows = (Array.isArray(running) ? running : []).filter((a) => a && typeof a.name === 'string' && a.name).map((a) => ({

@@ -6598,6 +6598,22 @@ What changed. The panel now says so on that page and points to Open externally. 
 
 Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
 
+### Finding #249 (2026-12-15, medium, fix): The phone opened the wrong camera; the search tab was closed after reading
+
+Why. "Open the camera" failed because the model guessed com.android.camera; this OnePlus 6T has com.oneplus.camera. Separately the Chrome tab a search opened was closed by the driver right after its text was read, so the owner saw it vanish.
+
+What changed. `phone_driver/names.py` turns an app name ("camera") or a wrong guess from a known family into the package that is installed on the phone (read with `pm list packages`), OnePlus first; an unknown name is refused with a plain message and an unknown dotted package passes through unchanged. `driver.open_app` uses it before the allow and deny check, so the resolved package is the one checked. The search driver no longer calls `cdp.close_tab`; the tab stays open. Tests: `test_phone_names.py` (stub phone, no adb).
+
+Honest limits. Nothing was run against the phone. The tab-closing line sits inside the wireless thread's uncommitted `_devtools_text`; the edit is in the working tree and ships with their commit.
+
+### Finding #248 (2026-12-15, high, fix): Refused backends are skipped for 10 minutes and errors are plain; "already done" needs a tool; OnePlus on/stopped switch
+
+Why. Home chat returned a raw "HTTP Error 402: Payment Required" (Ollama Cloud, no credit) because every turn tried Ollama first and, when no fallback was switched on, the HTTP error went to the owner. The reply before it said "already done" with no tool run. The owner asked to release the kill switch and to have an on/stopped toggle for the OnePlus in the app.
+
+What changed. `dispatch._mark_backend_dead` remembers a backend refused with 401/402/403/404 for 10 minutes; the next call goes straight to the next backend (Claude CLI, Gemini); `BackendUnavailableError` says in one plain sentence what could not be used and what was tried. A reply that says "already done" with no tool run this turn gets an honest note. New `GET|POST /api/os/phone_driver/switch` writes or removes the same KILL file without reading the phone (owner-only through the /api/os/phone_driver/ prefix, no model tool), and the APPS screen shows a native-style switch "OnePlus: on / stopped". Tests: `test_routing_simplified.py`, `test_oneplus_switch.py`, `test_daily_use_fixes.py`.
+
+Honest limits. The switch is the one shared kill switch, so it stops Mac app driving too. The UI was checked by static and node tests only (no phone, no browser run). A restart or window reload is needed. `test_os_screen_apps` still has one failure from the new IPHONE screen (another thread's change to the screen order).
+
 ### Finding #247 (2026-12-15, high, owner decision): Every phone app is allowed by default
 
 Why. The model could not open the Camera after a 30-minute grant lapsed and told the owner to add it to the allow list themselves. The owner decided (plain words, 2026-12-15) that every app should be allowed by default with the hard deny list kept.
