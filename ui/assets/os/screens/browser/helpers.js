@@ -85,6 +85,16 @@ export function hostOf(url) {
   }
 }
 
+/* Google refuses sign-in inside any embedded browser (it lands on accounts.google.com/.../signin/rejected). */
+export function googleSignInBlocked(url) {
+  try {
+    const u = new URL(String(url || ''));
+    return u.host === 'accounts.google.com' && /\/signin\/(v2\/)?rejected/.test(u.pathname);
+  } catch (err) {
+    return false;
+  }
+}
+
 /* Whether an address can be handed to the system browser. */
 export function isWebUrl(url) {
   return /^https?:\/\/[^\s/]/i.test(String(url || ''));
@@ -224,6 +234,9 @@ export function watchLine(att, paneUrl, hostKind, agoFn) {
   if (!att.attached) {
     if (att.launch_error) return { tone: 'warn', text: 'The browser agent is not attached. Its last launch failed: ' + att.launch_error };
     if (!att.engine_ready) return { tone: 'warn', text: 'The browser agent cannot attach here: ' + (att.engine || 'no browser engine') + '.' };
+    if (hostKind === 'electron' && isWebUrl(paneUrl)) {
+      return { tone: '', text: 'The browser agent has not attached to this page yet. It attaches when you ask the AI to read or act on it.' + last };
+    }
     return { tone: '', text: 'The browser agent is not attached to any page right now.' + last };
   }
   if (hostKind === 'electron' && sameAddress(att.page_url, paneUrl)) {

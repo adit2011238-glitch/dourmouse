@@ -188,7 +188,11 @@ R.off = h.watchLine({ attached: false, engine_ready: true, last: null }, '', 'el
 R.err = h.watchLine({ attached: false, engine_ready: true, launch_error: 'no chrome', last: null }, '', 'electron', ago);
 R.noEngine = h.watchLine({ attached: false, engine_ready: false, engine: 'not installed', last: null }, '', 'electron', ago);
 R.none = h.watchLine(null, '', 'electron', ago);
+R.page = h.watchLine({ attached: false, engine_ready: true, last: null }, 'https://www.youtube.com/', 'electron', ago);
+R.google = [h.googleSignInBlocked('https://accounts.google.com/v3/signin/rejected?continue=x'), h.googleSignInBlocked('https://www.youtube.com/'), h.googleSignInBlocked('https://accounts.google.com/v3/signin/identifier')];
 """)
+        assert "has not attached to this page yet" in out["page"]["text"]
+        assert out["google"] == [True, False, False]
         assert out["same"]["tone"] == "live" and "attached to this pane" in out["same"]["text"] and "5m ago" in out["same"]["text"]
         assert "went to a.b" in out["same"]["text"]
         assert "not the address shown here" in out["other"]["text"]

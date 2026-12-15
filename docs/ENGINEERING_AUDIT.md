@@ -6587,3 +6587,13 @@ Honest limits. `forget` does not remove the words from past chat logs. With auto
 A "do not ..." clause is no longer planned as a step. The morning brief template asks for calendar, tasks and mail instead of running the bus self-review (saved automations made earlier keep the old action). A stopped Home ask says Stopped. A URL query with commas is no longer redacted as a password row. #/automations opens Automations. A non-text prompt gets a 400. Tests only.
 
 Still open from the heavy test: H-02 (with cards turned back on, the Claude route still cannot ask for approval), H-10, H-12 to H-15.
+
+### Finding #242 (2026-12-15, medium, fix): Google "Couldn't sign you in" in the Browser panel, and a misleading agent footer
+
+What was wrong. Signing in to Google from YouTube in the Browser panel landed on accounts.google.com/.../signin/rejected with no explanation. The strip under the page also said "not attached to any page" while a page was showing.
+
+What I found. A bare Electron window with the pane's settings reproduces the block as soon as an email is submitted. It happens with and without the debugging port, and still happens when the browser's client hints are made to include "Google Chrome". Google refuses sign-in in any embedded Chromium, so this cannot be switched off from our side.
+
+What changed. The panel now says so on that page and points to Open externally. The footer says the agent attaches when the AI is asked to read or act on the page, instead of "not attached".
+
+Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
