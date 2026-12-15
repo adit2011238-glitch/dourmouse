@@ -6598,6 +6598,14 @@ What changed. The panel now says so on that page and points to Open externally. 
 
 Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
 
+### Finding #250 (2026-12-15, high, owner decision): Phone hard deny list removed; only Tailscale is blocked
+
+Why. The owner typed "yes remove the deny list" (18:34Z) after being told it opens Settings, Play Store, Wallet, banking and password apps, Termux and the ADB shell to the phone driver, with only Tailscale kept blocked so the AI cannot cut its own link.
+
+What changed. `policy.deny_reason` refuses only Tailscale while allow-all is on (the default). The wide list (`DENIED_PACKAGES`, `DENIED_FRAGMENTS`) applies again when `DOURMOUSE_PHONE_ALLOW_ALL=0`. Kill switch, approval prompts and the audit log are unchanged.
+
+Honest limits. The model can now open Settings, banking and password apps on the phone, each still needing the owner's approval prompt where the tool asks for one. A tool description in `tools.py` still names the old list (another thread's uncommitted file).
+
 ### Finding #249 (2026-12-15, medium, fix): The phone opened the wrong camera; the search tab was closed after reading
 
 Why. "Open the camera" failed because the model guessed com.android.camera; this OnePlus 6T has com.oneplus.camera. Separately the Chrome tab a search opened was closed by the driver right after its text was read, so the owner saw it vanish.
