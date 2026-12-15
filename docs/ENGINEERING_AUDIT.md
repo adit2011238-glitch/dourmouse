@@ -6598,6 +6598,14 @@ What changed. The panel now says so on that page and points to Open externally. 
 
 Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
 
+### Finding #245 (2026-12-15, medium, fix): Wider read-only status allowlist; the withheld message stops sending the owner to Settings
+
+Why. From the iPhone app, "what's my laptop battery" ran a shell command and the Files gate withheld it, then the AI told the owner to change a privacy setting.
+
+What changed. `privacy.is_safe_local_command` now parses one read-only status command, checking its arguments: battery (`pmset -g batt`), disk (`df`, `du -sh`), wifi (`networksetup -getairportnetwork`, `airport -I`), `uptime`, `vm_stat`, `top -l 1`, `ps`, `ifconfig`, `lsof -i`, `ls`, `git status/log/diff --stat`, `ollama list/ps`, and the one-word identity commands, optionally piped into `head`, `tail`, `grep` or `wc`. Shell operators, writes, `sudo`, `curl | sh`, other programs and `ls` or git outside the workspace keep the gate. The withheld message tells the model to say plainly what it could not read and not to send the owner to settings for a small question.
+
+Honest limits. Commands not on the list are still withheld until the owner allows Files; I did not turn the gate into scrub-and-pass, because that would remove the owner's consent control rather than ask them. The existing PII swap still runs on allowed output. `ps aux` can show other programs' command lines; secret patterns are caught by the DLP filter, not by this list.
+
 ### Finding #244 (2026-12-15, high, fix): Read-only local commands skip the privacy gate; long Claude turns no longer die at 180s; build requests stay on Claude
 
 Why. "What models are locally available" ran `ollama list` and the Files gate refused its output, then the model told the owner to change Settings. "Build me a neural network..." matched the `system` agent in the planner peek, so Claude-front mode ran it on gpt-oss:120b, and the Claude CLI turn was killed at the hard-coded 180s with the misleading "(task still running)".

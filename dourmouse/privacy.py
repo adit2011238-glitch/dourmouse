@@ -107,7 +107,7 @@ _T2_TOOLS: dict[str, str] = {
     "browser_back": "screen", "browser_media": "screen",
     "app_driver_snapshot": "screen", "app_driver_click": "screen", "app_driver_type": "screen",
     "app_driver_press_key": "screen", "app_driver_scroll": "screen",
-    "phone_driver_snapshot": "screen", "phone_driver_look": "screen", "phone_driver_open": "screen", "phone_driver_tap": "screen",
+    "phone_driver_snapshot": "screen", "phone_driver_look": "screen", "phone_driver_open": "screen", "phone_driver_search": "screen", "phone_driver_tap": "screen",
     "phone_driver_type": "screen", "phone_driver_swipe": "screen", "phone_driver_key": "screen",
     "clipboard_get": "screen", "security_browser_history": "screen",
     # Names of downloaded files, devices on the network and open ports (R5-16).
@@ -178,32 +178,114 @@ _T1_AGENTS = frozenset({
 })
 
 
-#: Local read-only commands whose output holds nothing private (versions, installed model names, the working
-#: directory). They run without the Files consent. Anything with a shell operator, a path or another argument
-#: is not on this list and keeps the gate.
-_SAFE_LOCAL_COMMANDS: frozenset[tuple[str, ...]] = frozenset({
-    ("ollama", "list"), ("ollama", "ps"), ("ollama", "--version"), ("ollama", "-v"),
-    ("pwd",), ("whoami",), ("date",), ("uname",), ("uname", "-a"), ("uname", "-m"), ("sw_vers",), ("hostname",),
-    ("python3", "--version"), ("node", "--version"), ("git", "--version"), ("npm", "--version"),
-})
-_SHELL_OPERATORS = re.compile(r"[;&|<>$`()\\\n\r{}*?~]")
+#: Local read-only status commands whose output holds nothing private. They run without the Files consent.
+#: Each entry is the command word and a check on its arguments. A shell operator, a write or a pipe into anything
+#: but head, tail, grep or wc keeps the gate. (Auto-approve and the owner's own Files consent are unchanged.)
+_FLAGS = re.compile(r"^-[A-Za-z0-9]{1,8}$")
+_PLAIN_ARG = re.compile(r"^[A-Za-z0-9_./:@=+,-]{1,120}$")
+
+
+def _only(*allowed: tuple[str, ...]) -> Callable[[tuple[str, ...]], bool]:
+    return lambda args: args in allowed
+
+
+def _flags_then_path(args: tuple[str, ...]) -> bool:
+    """Flags (``-lah``), then at most one plain path."""
+    rest = list(args)
+    while rest and _FLAGS.match(rest[0]):
+        rest.pop(0)
+    return len(rest) <= 1 and all(_PLAIN_ARG.match(a) for a in rest)
+
+
+def _git_read(args: tuple[str, ...]) -> bool:
+    if not args:
+        return False
+    if args[0] == "status":
+        return all(a in ("-s", "--short", "-sb", "-b", "--branch", "--porcelain") for a in args[1:])
+    if args[0] == "log":
+        return all(a == "--oneline" or re.fullmatch(r"-n?\d{1,3}|--stat", a) or a == "-n" for a in args[1:])
+    if args[0] == "diff":
+        return args[1:] in (("--stat",), ("--shortstat",), ("--name-only",), ("--stat", "--cached"))
+    if args[0] == "branch":
+        return args[1:] in ((), ("-a",), ("-vv",), ("--show-current",))
+    return args == ("--version",)
+
+
+def _ps_args(args: tuple[str, ...]) -> bool:
+    return all(a in ("aux", "-e", "-ef", "-A", "-ax", "-axo", "-o", "-p", "-c") or re.fullmatch(r"[a-z%,=_]+|\d+", a) for a in args)
+
+
+_SAFE_COMMANDS: dict[str, Callable[[tuple[str, ...]], bool]] = {
+    "ollama": _only(("list",), ("ps",), ("--version",), ("-v",)),
+    "pwd": _only(()), "whoami": _only(()), "date": _only(()), "hostname": _only(()), "uptime": _only(()),
+    "sw_vers": _only(()), "vm_stat": _only(()), "id": _only(()),
+    "uname": lambda a: all(x in ("-a", "-m", "-r", "-s", "-n") for x in a),
+    "pmset": _only(("-g",), ("-g", "batt"), ("-g", "ps"), ("-g", "therm")),
+    "df": lambda a: _flags_then_path(a),
+    "du": lambda a: bool(a) and _flags_then_path(a),
+    "top": lambda a: a in (("-l", "1"), ("-l", "1", "-n", "0"), ("-l", "1", "-n", "10")),
+    "networksetup": _only(("-getairportnetwork", "en0"), ("-getairportpower", "en0"), ("-listallhardwareports",)),
+    "airport": _only(("-I",)),
+    "ifconfig": lambda a: len(a) <= 1 and all(_PLAIN_ARG.match(x) for x in a),
+    "lsof": lambda a: a in (("-i",), ("-i", "-P", "-n"), ("-iTCP", "-sTCP:LISTEN", "-P", "-n"), ("-nP", "-iTCP", "-sTCP:LISTEN")),
+    "ps": _ps_args,
+    "which": lambda a: len(a) == 1 and _PLAIN_ARG.match(a[0]) is not None,
+    "python3": _only(("--version",)), "node": _only(("--version",)), "npm": _only(("--version",)),
+    "git": _git_read,
+    "ls": lambda a: _flags_then_path(a),
+}
+_PIPE_SINKS: dict[str, Callable[[tuple[str, ...]], bool]] = {
+    "head": lambda a: all(x == "-n" or re.fullmatch(r"-?\d{1,4}", x) for x in a),
+    "tail": lambda a: all(x == "-n" or re.fullmatch(r"-?\d{1,4}", x) for x in a),
+    "wc": _only(("-l",), ("-c",)),
+    "grep": lambda a: bool(a) and all(_FLAGS.match(x) for x in a[:-1]) and "/" not in a[-1] and not a[-1].startswith("-"),
+}
+_SHELL_OPERATORS = re.compile(r"[;&<>$`(){}*?~\\\n\r]")
+
+
+def _safe_segment(table: dict[str, Callable[[tuple[str, ...]], bool]], segment: str) -> tuple[str, ...] | None:
+    try:
+        parts = tuple(shlex.split(segment))
+    except ValueError:
+        return None
+    if not parts:
+        return None
+    word = os.path.basename(parts[0]) if table is _SAFE_COMMANDS else parts[0]
+    check = table.get(word)
+    return parts if check is not None and check(parts[1:]) else None
 
 
 def is_safe_local_command(arguments: Any) -> bool:
-    """True for a run_command call that is exactly one of the read-only local commands above."""
+    """True for a run_command call that is one read-only status command, optionally piped into head, tail, grep
+    or wc. Anything else (a shell operator, a write, an unknown flag, another program) keeps the gate."""
     if not isinstance(arguments, dict):
         return False
     command = arguments.get("command")
-    if not isinstance(command, str) or _SHELL_OPERATORS.search(command):
+    if not isinstance(command, str) or not command.strip() or len(command) > 400:
         return False
-    try:
-        parts = tuple(shlex.split(command))
-    except ValueError:
+    first, *sinks = command.split("|")
+    if _SHELL_OPERATORS.search(command.replace("|", " ")):
         return False
-    if parts not in _SAFE_LOCAL_COMMANDS:
+    head = _safe_segment(_SAFE_COMMANDS, first)
+    if head is None or len(sinks) > 2:
         return False
+    if any(_safe_segment(_PIPE_SINKS, sink) is None for sink in sinks):
+        return False
+    if head[0] == "ls" or (head[0] == "git" and head[1:2] != ("--version",)):
+        cwd = arguments.get("cwd")
+        if isinstance(cwd, str) and cwd.strip() and not _inside_workspace(cwd.strip()) and not _is_project_root(cwd.strip()):
+            return False  # a listing or repo state shows the folder it runs in
+        if head[0] == "ls" and any(not x.startswith("-") and not _inside_workspace(x) and not _is_project_root(x) for x in head[1:]):
+            return False
     return True
 
+
+def _is_project_root(path: str) -> bool:
+    root = Path(__file__).resolve().parent.parent
+    try:
+        return Path(os.path.expanduser(path)).resolve() == root
+    except OSError:
+        return False
 
 
 def classify(name: str, arguments: Any, agent: str | None = None) -> tuple[str, str | None]:
@@ -1295,8 +1377,9 @@ def asker_for(confirmation_gate: Any) -> Asker | None:
 
 
 def _not_sent_consent(source: str) -> str:
-    return (f"NOT SENT: the owner has not allowed {SOURCES[source]['label']} to be shared with a cloud model; "
-            f"ask them to turn it on in SETTINGS, PRIVACY.")
+    return (f"NOT SENT: the owner has not allowed {SOURCES[source]['label']} to be shared with a cloud model. "
+            "Say plainly that this one result was withheld, answer from what you can read another way, and do not "
+            "send the owner to settings for a small question; mention SETTINGS, PRIVACY only if this source is truly needed.")
 
 
 def _not_sent_private(source: str) -> str:
