@@ -12,6 +12,7 @@ import base64
 import contextlib
 import json
 import os
+import re
 import socket
 import struct
 import urllib.error
@@ -129,3 +130,18 @@ def evaluate(port: int, tab_id: str, expression: str, timeout: float = 8.0) -> A
 def page_text(port: int, tab_id: str) -> str:
     text = evaluate(port, tab_id, "document.body ? document.body.innerText : ''")
     return text[:MAX_TEXT] if isinstance(text, str) else ""
+
+
+_CHROME_NOISE = {"ai mode", "all", "images", "videos", "news", "forums", "shopping", "short videos", "books", "web", "maps",
+                 "flights", "finance", "search tools", "feedback", "search results", "more", "sign in", "settings", "tools"}
+
+
+def clean_results(text: str, limit: int = 80) -> list[str]:
+    """Google page text without its menu chips ("All", "Images"), source counts ("+2") and blank or repeated lines."""
+    lines: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.lower() in _CHROME_NOISE or re.fullmatch(r"\+\d+", line) or line in lines:
+            continue
+        lines.append(line[:200])
+    return lines[:limit]

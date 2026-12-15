@@ -74,7 +74,7 @@ def test_the_forward_is_removed_even_when_the_read_fails(monkeypatch):
 
 
 def test_google_page_text_loses_its_menu_chips_and_source_counts():
-    from dourmouse.phone_driver.driver import clean_results
+    from dourmouse.phone_driver.cdp import clean_results
 
     text = "AI Mode\nAll\nImages\nVideos\nSearch Results\nAI Overview\nMars has two moons.\n \n+2\nMars has two moons.\nPhobos and Deimos\n"
     assert clean_results(text) == ["AI Overview", "Mars has two moons.", "Phobos and Deimos"]
