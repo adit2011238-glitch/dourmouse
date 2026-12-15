@@ -390,3 +390,10 @@ def test_the_kill_switch_still_stops_everything(monkeypatch):
         assert code_of(driver.snapshot, runner=Phone()) == "killed"
     finally:
         safety.release_kill("test")
+
+
+def test_adb_always_uses_our_own_server_port_even_before_wireless_setup(monkeypatch):
+    """Finding 249: the cable path used the default adb server (port 5037), which Splashtop XDisplay's older adb owns
+    and which a newer adb kills and restarts, dropping the phone."""
+    monkeypatch.setattr(wireless, "saved_address", lambda: None)
+    assert adb._env()["env"]["ANDROID_ADB_SERVER_PORT"] == wireless.SERVER_PORT
