@@ -1865,12 +1865,36 @@ class TestGroundedMode:
         assert len(client.chat.completions.calls) == 1  # no nudge round-trip
         tool_uses = [e for e in report["transcript"] if e["type"] == "tool_use"]
         assert tool_uses == [
-            {"type": "tool_use", "name": "research_mesh_status", "raw_arguments": real_args}
+            {"type": "tool_use", "name": "research_mesh_status", "raw_arguments": real_args, "via": "mcp"}
         ]
         tool_results = [e for e in report["transcript"] if e["type"] == "tool_result"]
         assert tool_results == [
-            {"type": "tool_result", "name": "research_mesh_status", "text": real_result}
+            {"type": "tool_result", "name": "research_mesh_status", "text": real_result, "via": "mcp"}
         ]
+        # finding 249: what the backend ran is written into the history behind the reply, so the next turn can see it
+        assert messages[-1]["content"].startswith(real_result)
+        assert "[Dourmouse tool log" in messages[-1]["content"]
+        assert "research_mesh_status(" in messages[-1]["content"]
+        assert "[Dourmouse tool log" not in report["final_text"]
+
+    def test_history_carries_tool_log_so_next_turn_does_not_deny_real_calls(self, monkeypatch):
+        """Live 2026-12-15: a Claude CLI turn ran phone_driver_search over MCP and replied "Done"; the history kept only
+        that text, so on the next turn the model said it never made a tool call. The next turn's model call must see
+        the log; a turn that ran no tool adds nothing."""
+        from dourmouse.dispatch import run_dispatch_messages, system_message
+
+        registry = _test_registry()
+        m1 = _FakeMessage(content="Done, searched.")
+        m1.dourmouse_mcp_tool_uses = [{"name": "phone_driver_search", "raw_arguments": '{"query": "icc"}',
+                                      "result_text": "DONE: searched Google for 'icc' in Chrome on the phone."}]
+        client = FakeClient([_FakeResponse(m1), _FakeResponse(_FakeMessage(content="Yes, I searched."))])
+        messages = [{"role": "system", "content": system_message(registry)}, {"role": "user", "content": "search icc"}]
+        run_dispatch_messages(messages, registry, client=client, forced_agent="echo_agent")
+        messages.append({"role": "user", "content": "did you search?"})
+        run_dispatch_messages(messages, registry, client=client, forced_agent="echo_agent")
+        seen = json.dumps(client.chat.completions.calls[-1]["messages"])
+        assert "phone_driver_search" in seen and "really ran" in seen
+        assert "[Dourmouse tool log" not in messages[-1]["content"]  # the plain second reply gets no log
 
     def test_claude_front_mode_genuine_zero_tool_use_still_caveats(self, monkeypatch):
         """The other half of the same fix: a claude_cli-backed turn that
