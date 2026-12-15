@@ -894,6 +894,24 @@ def _open_browser_pane_tool(arguments: dict[str, Any]) -> str:
     return f"OPENED BROWSER PANE: {url} (visible to the user now, embedded in the app)."
 
 
+def _bookmark_add_tool(arguments: dict[str, Any]) -> str:
+    from dourmouse.bookmark_tools import bookmark_add_tool
+
+    return bookmark_add_tool(arguments)
+
+
+def _bookmark_list_tool(arguments: dict[str, Any]) -> str:
+    from dourmouse.bookmark_tools import bookmark_list_tool
+
+    return bookmark_list_tool(arguments)
+
+
+def _bookmark_open_tool(arguments: dict[str, Any]) -> str:
+    from dourmouse.bookmark_tools import bookmark_open_tool
+
+    return bookmark_open_tool(arguments)
+
+
 # --------------------------------------------------------------------------- #
 # Study (backlog #9) — sandboxed, read-only access to the user's real
 # study resource folder (~/Documents/MYP data folder). Own subagent so the
@@ -5971,6 +5989,43 @@ def build_general_registry() -> DispatchRegistry:
                         "required": ["url"],
                     },
                     handler=_open_browser_pane_tool,
+                ),
+                ToolSpec(
+                    name="bookmark_add",
+                    description=(
+                        "Save a page to the Browser panel's bookmarks bar. With no url it bookmarks "
+                        "the page the owner is looking at in the panel. Use when the owner says "
+                        "'bookmark this' or 'save this site'. Example: bookmark_add() or "
+                        "bookmark_add(url='https://github.com', title='GitHub')."
+                    ),
+                    parameters={
+                        "type": "object",
+                        "properties": {"url": {"type": "string"}, "title": {"type": "string"}},
+                    },
+                    handler=_bookmark_add_tool,
+                ),
+                ToolSpec(
+                    name="bookmark_list",
+                    description=(
+                        "List the owner's saved bookmarks (title and address), optionally only "
+                        "those matching a word. Use for 'what are my bookmarks'."
+                    ),
+                    parameters={"type": "object", "properties": {"query": {"type": "string"}}},
+                    handler=_bookmark_list_tool,
+                ),
+                ToolSpec(
+                    name="bookmark_open",
+                    description=(
+                        "Open one of the owner's bookmarks in the Browser panel by part of its "
+                        "title or address. Use for 'open my X bookmark'. If several match it "
+                        "lists them so you can ask which. Example: bookmark_open(name='github')."
+                    ),
+                    parameters={
+                        "type": "object",
+                        "properties": {"name": {"type": "string"}},
+                        "required": ["name"],
+                    },
+                    handler=_bookmark_open_tool,
                 ),
                 ToolSpec(
                     name="browser_open",

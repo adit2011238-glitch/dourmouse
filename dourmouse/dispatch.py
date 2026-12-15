@@ -1522,6 +1522,9 @@ class DispatchRegistry:
 SHARED_DESK_TOOLS: tuple[str, ...] = (
     "open_browser_pane",
     "browser_open",
+    "bookmark_add",
+    "bookmark_list",
+    "bookmark_open",
     "open_file_preview",
     "player_play",
     "player_pause",

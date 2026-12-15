@@ -3766,6 +3766,8 @@ AGENT BOUNDARIES:
 TOOL USAGE:
 
   ● [browser_open] → use for [opening URLs and navigating to web pages].
+  ● [bookmark_add] / [bookmark_list] / [bookmark_open] → use for ["bookmark this", "what are my
+     bookmarks", "open my X bookmark"].
   ● [browser_snapshot] → use for [inspecting the current rendered page and identifying
      available elements].
   ● [browser_fill] → use for [filling an individual input field].
