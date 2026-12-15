@@ -114,6 +114,11 @@ def pick_device(runner: Runner = subprocess.run) -> str:
         ready = [d for d in found if d["state"] == "device" and (not want or d["serial"] == want)]
     if len(ready) > 1 and any(d["serial"] == address for d in ready):
         ready = [d for d in ready if d["serial"] == address]  # the same phone, seen on the cable and the network
+    elif len(ready) > 1 and address and not want:
+        # the same phone can also be there on a cable and on an older network address
+        ids = {run(["shell", "getprop", "ro.serialno"], serial=d["serial"], runner=runner, lenient=True).strip() for d in ready}
+        if len(ids) == 1 and "" not in ids:
+            ready = ready[:1]
     if len(ready) == 1:
         if not _SERIAL_RE.match(ready[0]["serial"]):
             raise AppDriverError("failed", "the phone reported an unusable serial number")

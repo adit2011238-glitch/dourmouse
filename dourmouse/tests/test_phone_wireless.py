@@ -56,6 +56,19 @@ def test_pick_device_uses_the_new_port(monkeypatch):
     assert adb.pick_device(phone) == f"{HOST}:41237"
 
 
+def test_one_phone_seen_twice_is_still_one_phone(monkeypatch):
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+    wireless.save(f"{HOST}:5555", SERIAL)
+
+    class Twice(Rebooted):
+        def __call__(self, cmd, **kw):
+            if list(cmd[1:3]) == ["devices", "-l"]:
+                return reply("List of devices attached\nCABLE\tdevice\n192.168.1.9:5555\tdevice\n")
+            return super().__call__(cmd, **kw)
+
+    assert adb.pick_device(Twice(1)) == "CABLE"
+
+
 def test_another_device_at_that_address_is_dropped():
     wireless.save(f"{HOST}:5555", SERIAL)
     stranger = Rebooted(41237, serial="other")
