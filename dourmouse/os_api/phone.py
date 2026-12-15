@@ -186,3 +186,13 @@ def phone_transcript(req: Request) -> tuple[int, dict[str, Any]]:
     if (req.user or "").startswith("phone:"):
         raise ApiError(403, "the conversation is for the Mac")
     return 200, transcript.read(req.arg("device").strip())
+
+
+@route("GET", "/api/phone/transcript")
+def phone_own_transcript(req: Request) -> tuple[int, dict[str, Any]]:
+    """This phone's conversation (device id from its token). There is no way to ask for another phone's."""
+    try:
+        since = int(req.arg("since") or 0)
+    except ValueError:
+        since = 0
+    return 200, transcript.read_own(_device_id(req), max(since, 0))

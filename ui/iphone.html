@@ -39,6 +39,8 @@
   .msg { margin:8px 0; padding:10px 12px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; max-width:88%; }
   .me { background:var(--accent); color:#fff; margin-left:auto; }
   .ai { background:var(--card); }
+  .src { display:block; font-size:11px; opacity:.7; margin-top:3px; }
+  .noteline { text-align:center; color:var(--dim); font-size:13px; margin:6px 0; }
   .segs { display:flex; margin:6px 16px; background:var(--fill); border-radius:9px; padding:2px; }
   .segs button { flex:1; border:0; background:none; color:var(--text); font:inherit; font-size:14px; padding:6px; border-radius:7px; }
   .segs button.on { background:var(--card); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.2); }
@@ -234,10 +236,37 @@ async function refreshWaiting() {
 }
 setInterval(() => { if (unlock && !document.hidden) refreshWaiting(); }, 15000);
 
+
+/* ---- the shared conversation: what the Mac's iPhone tab holds, laptop-typed turns included ---- */
+const shown = new Map(); let seen = 0, syncing = false, fast = 0;
+function paintEntry(e) {
+  let node = shown.get(e.id);
+  if (e.role === 'approval') { if (e.at * 1000 > Date.now() - 600000 && !waiting.has(e.approval)) waiting.set(e.approval, { prompt: e.text, risk: e.risk, tab_id: 'iphone-' + deviceId }); return; }
+  if (e.role === 'answer') { waiting.delete(e.approval); return; }
+  const mine = e.role === 'me';
+  if (!node) { node = log(mine ? 'me' : 'ai', ''); node.dataset.id = e.id; shown.set(e.id, node); }
+  node.textContent = (e.text || '') + (e.live && !mine ? ' …' : '');
+  const bits = [mine && e.target && e.target !== 'Both' ? e.target : '', mine && e.via === 'Mac' ? 'from Mac' : ''].filter(Boolean);
+  if (bits.length) { const s = document.createElement('span'); s.className = 'src'; s.textContent = bits.join(' · '); node.appendChild(s); }
+}
+async function syncChat() {
+  if (!unlock || syncing || document.hidden) return;
+  syncing = true;
+  try {
+    const j = await (await api('/api/phone/transcript?since=' + seen)).json();
+    if (!j.ok) return;
+    if (j.rev < seen) { seen = 0; shown.clear(); $('log').innerHTML = ''; return; }  // history was reset on the Mac
+    j.entries.forEach(paintEntry);
+    if (j.entries.length) { seen = j.rev; showWaiting(); $('log').scrollTop = $('log').scrollHeight; }
+    if (j.entries.some(e => e.live)) fast = Date.now() + 30000;
+  } catch (_) {} finally { syncing = false; }
+}
+(function loop() { syncChat(); setTimeout(loop, busy || Date.now() < fast ? 700 : 2000); })();
+
 /* ---- asking ---- */
 async function ask(prompt) {
   if (busy || !prompt.trim()) return;
-  busy = true; log('me', prompt); const bubble = log('ai', '...'); let text = '';
+  busy = true; let text = '';
   try {
     const r = await post('/api/chat', { prompt: hinted(prompt), voice: true, tab_id: 'iphone-' + deviceId, screen: 'HOME' });
     const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -251,11 +280,11 @@ async function ask(prompt) {
         if (e.type === 'assistant_delta' && e.text) text += e.text;
         else if (e.type === 'assistant_text' && e.text) text = e.text;
         else if (e.type === 'confirmation_requested') { waiting.set(e.id, e); showWaiting(); if (navigator.vibrate) navigator.vibrate([120, 60, 120]); }
-        if (text) bubble.textContent = text;
       }
     }
-    if (!text) bubble.textContent = 'No answer came back.';
-  } catch (e) { bubble.textContent = e instanceof Locked ? 'Locked. Unlock with Face ID and ask again.' : 'Could not reach Dourmouse: ' + e.message; }
+    await syncChat();  // the Mac kept this turn; the page shows its copy, so nothing is drawn twice
+    if (!text) log('ai', 'No answer came back.');
+  } catch (e) { log('ai', e instanceof Locked ? 'Locked. Unlock with Face ID and ask again.' : 'Could not reach Dourmouse: ' + e.message); }
   finally { busy = false; }
 }
 $('text').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = $('text').value; $('text').value = ''; ask(v); } });

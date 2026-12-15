@@ -111,3 +111,45 @@ def test_a_phone_cannot_write_into_another_phones_conversation(tmp_path, monkeyp
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_a_phone_reads_only_its_own_conversation_by_rev():
+    first = transcript.add("devA", "me", "one")
+    transcript.add("devB", "me", "someone else's")
+    transcript.add("devA", "ai", "two", live=True)
+    got = transcript.read_own("devA", 0)
+    assert [r["text"] for r in got["entries"]] == ["one", "two"] and got["rev"] == 2
+    assert transcript.read_own("devA", 2)["entries"] == []
+    reply = [r for r in got["entries"] if r["role"] == "ai"][0]["id"]
+    transcript.update("devA", reply, "two and more", live=False)  # a reply that kept growing is sent again
+    again = transcript.read_own("devA", 2)
+    assert [r["text"] for r in again["entries"]] == ["two and more"] and again["rev"] == 3
+    assert first and transcript.read_own("nobody", 0) == {"ok": True, "entries": [], "rev": 0}
+
+
+def test_phone_transcript_route_uses_the_token_not_a_parameter():
+    import threading
+
+    from dourmouse.general_roster import build_general_registry
+    from dourmouse.tests.test_phone_passkey import call
+    from dourmouse.webui import run_server
+
+    srv = run_server(build_general_registry(), port=0, client=None, config=None)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        ids = []
+        for name in ("A", "B"):
+            started = call(srv, "POST", "/api/phone/admin/pair/start", {})[1]
+            ids.append(call(srv, "POST", "/api/phone/pair/finish", {"code": started["code"], "name": name})[1])
+        transcript.add(ids[0]["device_id"], "me", "from A")
+        transcript.add(ids[1]["device_id"], "me", "from B")
+        via = {"Tailscale-User-Login": "adit@example.com", "X-Forwarded-For": "100.64.0.9", "Host": "x.ts.net"}
+        auth_a = {**via, "Authorization": f"Device {ids[0]['token']}"}
+        status, body = call(srv, "GET", f"/api/phone/transcript?since=0&device={ids[1]['device_id']}", headers=auth_a)
+        assert status == 200 and [e["text"] for e in body["entries"]] == ["from A"]
+        assert call(srv, "GET", "/api/phone/transcript", headers=via)[0] == 401  # no token
+        assert call(srv, "GET", "/api/phone/admin/transcript", headers=auth_a)[0] in (401, 403)
+    finally:
+        srv.shutdown()
+        srv.server_close()

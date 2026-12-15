@@ -19,6 +19,7 @@ ALLOWED: frozenset[tuple[str, str]] = frozenset({
     ("POST", "/api/speech"),         # speech to text (the phone's recording)
     ("GET", "/api/os/today"),        # the Today board and Needs you
     ("GET", "/api/phone/me"),
+    ("GET", "/api/phone/transcript"),  # this phone's own conversation, so the page matches the Mac's iPhone tab
     ("POST", "/api/phone/look"),     # camera eyes: photo plus question
     ("POST", "/api/phone/unpair"),   # the phone leaves on its own
     ("GET", "/api/attention"),       # what needs approving, as a list

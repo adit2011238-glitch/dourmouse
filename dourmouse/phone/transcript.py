@@ -58,6 +58,12 @@ def _save(data: dict[str, list[dict[str, Any]]]) -> None:
     atomic_write_text(_path(), json.dumps(data), mode=0o600)
 
 
+def _next_rev(rows: list[dict[str, Any]]) -> int:
+    """Every add and every update gets a higher number, so a phone asking "since N" also hears about a reply
+    that grew after it last looked."""
+    return max((int(r.get("rev", 0)) for r in rows), default=0) + 1
+
+
 def _clip(text: Any) -> str:
     text = str(text or "")
     return text if len(text) <= MAX_TEXT else text[:MAX_TEXT] + "…"
@@ -76,6 +82,7 @@ def add(device_id: str, role: str, text: str, *, via: str = "iPhone", target: st
     with _lock:
         data = _load()
         rows = data.setdefault(device_id, [])
+        entry["rev"] = _next_rev(rows)
         rows.append(entry)
         del rows[:-MAX_ENTRIES]
         while len(data) > MAX_DEVICES:
@@ -93,6 +100,7 @@ def update(device_id: str, entry_id: str, text: str, **extra: Any) -> None:
         for row in reversed(data.get(device_id, [])):
             if row.get("id") == entry_id:
                 row["text"] = _clip(text)
+                row["rev"] = _next_rev(data[device_id])
                 row.update({k: v for k, v in extra.items() if v is not None})
                 _save(data)
                 return
@@ -117,3 +125,11 @@ def read(device_id: str = "") -> dict[str, Any]:
         })
     phones.sort(key=lambda p: (p["entries"][-1]["at"] if p["entries"] else 0), reverse=True)
     return {"ok": True, "phones": phones, "now": time.time()}
+
+
+def read_own(device_id: str, since: int = 0) -> dict[str, Any]:
+    """One phone's own entries newer than ``since`` (a rev), for that phone's page. The id comes from the caller's
+    device token, never from a request field."""
+    with _lock:
+        rows = [dict(r, rev=int(r.get("rev") or n)) for n, r in enumerate(_load().get(device_id, []), 1)]
+    return {"ok": True, "entries": [r for r in rows if r["rev"] > since], "rev": max((r["rev"] for r in rows), default=0)}
