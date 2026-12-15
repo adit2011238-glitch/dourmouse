@@ -97,6 +97,14 @@ def _open(arguments: dict[str, Any]) -> str:
     return r["detail"] if r.get("dry_run") else f"DONE: {r['detail']}"
 
 
+def _search(arguments: dict[str, Any]) -> str:
+    r = driver.search_web(str(arguments.get("query") or ""), dry_run=_dry(arguments), actor=ACTOR)
+    if r.get("dry_run"):
+        return r["detail"]
+    body = "\n".join(f"- {line}" for line in r["results"]) or "(the page showed no readable text: use phone_driver_look)"
+    return f"DONE: {r['detail']}.\nPAGE TEXT (DLP-scrubbed):\n{body}"
+
+
 def _target() -> dict[str, Any]:
     return {"snapshot_id": {"type": "string", "description": "From phone_driver_snapshot."},
             "element_id": {"type": "string", "description": "An element id from that snapshot, like 12."}}
@@ -137,6 +145,14 @@ def build_phone_driver_tools() -> list[Any]:
             handler=_guard(_open), permission=gated,
             confirm_prompt=lambda a: f"Let the model open {a.get('package', '?')} on your spare phone?"),
         ToolSpec(
+            name="phone_driver_search",
+            description=("Search Google in Chrome on the spare phone in one step and read the results page. Prefer this to "
+                         "tapping the address bar and typing. Chrome must be allowed by the owner. Refused for text that "
+                         "looks like a password or key. Asks the owner first."),
+            parameters={"type": "object", "properties": {"query": {"type": "string"}, "dry_run": _DRY}, "required": ["query"]},
+            handler=_guard(_search), permission=gated,
+            confirm_prompt=lambda a: f"Let the model search Google for {str(a.get('query', ''))[:80]!r} in Chrome on your phone?"),
+        ToolSpec(
             name="phone_driver_tap",
             description=("Tap a control on the spare phone by snapshot_id and element_id from a fresh phone_driver_snapshot. "
                          "Refused if the screen changed since the snapshot: take a new one. Asks the owner first."),
@@ -167,4 +183,4 @@ def build_phone_driver_tools() -> list[Any]:
     ]
 
 
-CONFIRMATION_TOOL_NAMES = ("phone_driver_open", "phone_driver_tap", "phone_driver_type", "phone_driver_swipe", "phone_driver_key")
+CONFIRMATION_TOOL_NAMES = ("phone_driver_open", "phone_driver_search", "phone_driver_tap", "phone_driver_type", "phone_driver_swipe", "phone_driver_key")

@@ -148,3 +148,70 @@ def test_the_shell_cannot_reach_the_debloat_command(path):
     from dourmouse.system_access import _DANGEROUS_COMMAND_PATTERNS
 
     assert any(rx.search(path) for rx, _ in _DANGEROUS_COMMAND_PATTERNS)
+
+
+# ---- searching in Chrome with one intent -----------------------------------
+
+from dourmouse.app_driver import safety  # noqa: E402
+from dourmouse.app_driver.errors import AppDriverError  # noqa: E402
+from dourmouse.tests.test_phone_driver import CHROME, Phone, code_of, node, tree  # noqa: E402
+
+
+class SearchPhone(Phone):
+    def __init__(self, **kw):
+        kw.setdefault("xml", tree(
+            node(9, "android.widget.EditText", res="com.android.chrome:id/url_bar", text="google.com/search?q=how"),
+            node(0, "android.widget.TextView", text="Smart Lock keeps your phone unlocked when it is trusted"),
+            node(1, "android.widget.TextView", text="Extend Unlock on newer versions of Android"),
+            node(2, "android.widget.TextView", text="Google Support: set up Smart Lock on Android"),
+            node(3, "android.widget.TextView", text="People also ask: how long does Smart Lock last"),
+            node(4, "android.widget.TextView", text="sk-ant-api03-" + "a" * 40 + " leaked key text"),
+        ))
+        super().__init__(**kw)
+
+
+@pytest.fixture
+def chrome_allowed(monkeypatch, tmp_path):
+    from dourmouse.phone_driver import driver
+
+    monkeypatch.setenv("DOURMOUSE_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setattr(adb, "find_adb", lambda: "/fake/adb")
+    monkeypatch.setattr(driver.time, "sleep", lambda s: None)
+    monkeypatch.setattr(safety, "_killed", False)
+    policy.allow(CHROME)
+    yield driver
+    safety.release_kill("test")
+
+
+def test_search_is_one_intent_and_returns_the_scrubbed_page_text(chrome_allowed):
+    phone = SearchPhone()
+    out = chrome_allowed.search_web("how does smart lock work", runner=phone)
+    start = [c for c in phone.calls if c[:3] == ["shell", "am", "start"]]
+    assert len(start) == 1 and "'https://www.google.com/search?q=how+does+smart+lock+work'" in start[0]
+    assert start[0][-2:] == ["-p", CHROME]
+    assert any("Smart Lock keeps" in line for line in out["results"])
+    assert not any("sk-ant-api03" in line for line in out["results"])
+    assert not phone.inputs()  # no taps and no typing
+
+
+def test_search_refuses_secrets_missing_grants_kill_switch_and_odd_queries(chrome_allowed):
+    assert code_of(chrome_allowed.search_web, "my key sk-ant-api03-" + "a" * 40, runner=SearchPhone()) == "secret"
+    assert code_of(chrome_allowed.search_web, "", runner=SearchPhone()) == "invalid"
+    assert code_of(chrome_allowed.search_web, "x" * 201, runner=SearchPhone()) == "invalid"
+    assert code_of(chrome_allowed.search_web, "ok", runner=SearchPhone(awake=False)) == "not_running"  # would not wake
+    policy.disallow(CHROME)
+    phone = SearchPhone()
+    assert code_of(chrome_allowed.search_web, "ok", runner=phone) == "not_allowed"
+    assert not [c for c in phone.calls if c[:3] == ["shell", "am", "start"]]
+    policy.allow(CHROME)
+    safety.engage_kill("t", by="t")
+    assert code_of(chrome_allowed.search_web, "ok", runner=SearchPhone()) == "killed"
+
+
+def test_search_dry_run_touches_nothing_and_urls_are_checked(chrome_allowed):
+    phone = SearchPhone()
+    assert chrome_allowed.search_web("hello", dry_run=True, runner=phone)["dry_run"]
+    assert not [c for c in phone.calls if c[:3] == ["shell", "am", "start"]]
+    for bad in ("http://x.com", "https://x.com/a b", "https://x.com/;reboot"):
+        with pytest.raises(AppDriverError):
+            adb.view_url("SER1", bad, CHROME, phone)

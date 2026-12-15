@@ -521,6 +521,7 @@ class TestRosterShape:
             "app_driver_scroll",
             "app_recipe_act",
             "phone_driver_open",
+            "phone_driver_search",
             "phone_driver_tap",
             "phone_driver_type",
             "phone_driver_swipe",

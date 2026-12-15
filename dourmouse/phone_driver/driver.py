@@ -182,7 +182,10 @@ def press_key(key: str, *, dry_run: bool = False, actor: str = "model", runner: 
         return {"dry_run": True, "detail": f"DRY RUN, nothing done: would press {key} on the phone"}
     safety.begin_action("phone", f"key {key}")
     try:
-        adb.keyevent(serial, name, runner)
+        if name == "KEYCODE_WAKEUP":
+            adb.wake(serial, runner)
+        else:
+            adb.keyevent(serial, name, runner)
     finally:
         safety.end_action()
     safety.audit("executed", "phone.key", {"key": key}, actor)
@@ -210,3 +213,71 @@ def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runne
         safety.end_action()
     safety.audit("executed", "phone.open", {"package": package}, actor)
     return {"dry_run": False, "detail": f"opened {package} on the phone"}
+
+
+CHROME = "com.android.chrome"
+SEARCH_URL = "https://www.google.com/search?q="
+MAX_QUERY = 200
+
+
+def search_web(query: str, *, dry_run: bool = False, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
+    """Search Google in Chrome on the phone with one intent, then read the results.
+
+    Tapping the address bar and typing takes about ten phone calls and breaks when another tab or a prompt is in the
+    way. One ``am start`` with the search address is a single call. Same gate as any act: Chrome must be allowed, the
+    screen on, and the query must not look like a password or key. The page text is scrubbed like a snapshot.
+    """
+    from urllib.parse import quote_plus
+
+    query = " ".join((query or "").split())
+    if not query or len(query) > MAX_QUERY:
+        raise AppDriverError("invalid", f"the search must be 1 to {MAX_QUERY} characters")
+    safety.check_typed_text(query, None)
+    policy.check_drivable(CHROME)
+    serial = _ready(runner)
+    if dry_run:
+        return {"dry_run": True, "detail": f"DRY RUN, nothing done: would search Google for {query!r} in Chrome on the phone", "results": []}
+    if not adb.screen_on(serial, runner):
+        adb.wake(serial, runner)  # the search itself was approved; Smart Lock opens a trusted phone
+        time.sleep(1.0)
+        if not adb.screen_on(serial, runner):
+            raise AppDriverError("not_running", "the phone screen is off and did not wake.")
+    safety.begin_action(f"phone:{CHROME}", "search")
+    try:
+        adb.view_url(serial, SEARCH_URL + quote_plus(query), CHROME, runner)
+        lines: list[str] = []
+        for _ in range(8):
+            time.sleep(1.5)
+            if not adb.screen_on(serial, runner):  # the phone sleeps after 30 seconds; the search is still in progress
+                adb.wake(serial, runner)
+                continue
+            if adb.foreground_package(serial, runner) != CHROME:
+                continue
+            tree = adb.dump_ui(serial, runner)
+            if any(e["resource"] == "url_bar" and "google.com/search" in (e["title"] + e["description"]) for e in tree):
+                lines = _page_lines(tree)
+                break
+        else:
+            raise AppDriverError("failed", "Chrome did not show the search results: the phone may be locked or offline.")
+        if len(lines) < 4:  # Chrome keeps web content out of the control tree: read the screenshot instead
+            png = adb.screenshot_png(serial, runner)
+            from dourmouse.phone import eyes
+
+            try:
+                lines = [safety.scrub(eyes.look(png, "Read this Google results page: first the answer or AI overview text if there is one, then each visible result as a title and a few words, one per line. No other text.")) or ""]
+            except eyes.EyesError as exc:
+                raise AppDriverError("failed", str(exc)) from exc
+    finally:
+        safety.end_action()
+    safety.audit("executed", "phone.search", {"query": query[:80]}, actor)
+    return {"dry_run": False, "detail": f"searched Google for {query!r} in Chrome on the phone", "results": lines}
+
+
+def _page_lines(elements: list[dict[str, Any]], limit: int = 25) -> list[str]:
+    seen: list[str] = []
+    for el in elements:
+        for text in (el["title"], el["description"]):
+            text = safety.scrub(text) or ""
+            if len(text) >= 12 and text not in seen and "search?q=" not in text:
+                seen.append(text[:160])
+    return seen[:limit]
