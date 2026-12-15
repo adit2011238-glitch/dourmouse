@@ -2076,6 +2076,51 @@ def _phone_user(headers: Any, method: str, path: str) -> str | None:
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"})  # noqa: S104 - a comparison set, not a bind call
 # Host-header validation before any value is rendered into the pairing page:
 # hostname / IPv4 / bracketed IPv6 only — rejects header-injection outright.
+
+def _phone_recorder(tab_id: str, prompt: str, via: str):
+    """For a chat turn on an iPhone tab, keep the words, the reply and the approvals asked so the laptop can show them.
+
+    Returns a function fed every event of the turn. For any other tab it does nothing. It never raises: a failure
+    to write the history must not break the chat.
+    """
+    from dourmouse.phone import transcript
+
+    device = transcript.device_of_tab(tab_id)
+    if not device:
+        return lambda _entry: None
+    try:
+        text, target = transcript.split_hint(prompt)
+        transcript.add(device, "me", text, via=via, target=target)
+        state = {"id": "", "text": "", "last": 0.0}
+    except Exception:  # noqa: BLE001
+        return lambda _entry: None
+
+    def record(entry: dict[str, Any]) -> None:
+        try:
+            kind = entry.get("type")
+            if kind == "confirmation_requested":
+                transcript.add(device, "approval", str(entry.get("prompt") or "Dourmouse wants to do something."),
+                               via="Mac", risk=str(entry.get("risk") or ""), approval=str(entry.get("id") or "")[:64])
+            elif kind in ("assistant_delta", "assistant_text", "done"):
+                if kind == "assistant_delta":
+                    state["text"] += str(entry.get("text") or "")
+                elif kind == "assistant_text":
+                    state["text"] = str(entry.get("text") or "")
+                elif not state["text"]:
+                    state["text"] = str(entry.get("final_text") or "")
+                if not state["text"]:
+                    return
+                if not state["id"]:
+                    state["id"] = transcript.add(device, "ai", state["text"], via="Mac", live=True)
+                    state["last"] = time.monotonic()
+                elif kind != "assistant_delta" or time.monotonic() - state["last"] > 0.7:
+                    transcript.update(device, state["id"], state["text"], live=kind == "assistant_delta")
+                    state["last"] = time.monotonic()
+        except Exception:  # noqa: BLE001 - history is a convenience, never a reason to fail a turn
+            pass
+
+    return record
+
 _SAFE_HOST_RE = re.compile(r"^(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:]+\])$")
 
 #: Abandoned Google OAuth flows (user started login, never completed consent)
@@ -5953,6 +5998,12 @@ class _Handler(BaseHTTPRequestHandler):
         # exactly the old single shared session; see
         # _session_gate_lock_for_tab's own docstring.
         tab_id = (body.get("tab_id") or "").strip()
+        from dourmouse.phone import access as phone_access, transcript as phone_transcript
+
+        who = phone_access.user_label(self.headers, self.command, self.path.split("?")[0]) or ""
+        if who.startswith("phone:") and phone_transcript.device_of_tab(tab_id) not in ("", who[len("phone:"):]):
+            self._send_json({"error": "that conversation belongs to another phone"}, status=403)
+            return
         # PRIV: this tab is the chat whose Private mode and placeholder map
         # the turn uses ("default" for the shared session).
         from dourmouse import privacy
@@ -6063,6 +6114,8 @@ class _Handler(BaseHTTPRequestHandler):
 
         stream = _SSEStream(self.wfile)
 
+        phone_record = _phone_recorder(tab_id, raw_prompt, via="iPhone" if getattr(self, "_via_proxy", False) else "Mac")
+
         def sink(entry: dict[str, Any]) -> None:
             stream.emit(entry)
             self.server.tracker.on_event(entry)
@@ -6070,6 +6123,7 @@ class _Handler(BaseHTTPRequestHandler):
             office_log = getattr(self.server, "office_log", None)
             if office_log is not None:
                 office_log.on_event(entry)
+            phone_record(entry)
 
         # ONE shared gate per server (or, with a real tab_id, one per tab —
         # see _session_gate_lock_for_tab). The wiring (emit swap + resolver)
@@ -6609,6 +6663,13 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": "no active chat"}, status=409)
             return
         ok = self._resolve_confirmation(confirm_id, approved, tab_id=tab_id)
+        if ok:
+            from dourmouse.phone import transcript
+
+            phone_dev = transcript.device_of_tab(tab_id)
+            if phone_dev:
+                transcript.add(phone_dev, "answer", "Approved" if approved else "Denied",
+                               via="iPhone" if getattr(self, "_via_proxy", False) else "Mac", approval=str(confirm_id)[:64])
         self._send_json({"ok": ok, "id": confirm_id, "approved": approved})
 
     def _handle_login(self) -> None:

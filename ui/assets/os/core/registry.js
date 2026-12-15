@@ -36,6 +36,8 @@ export const SCREENS = [
   /* F2: not one of the mockup's eighteen. It has no ICON entry, so its glyph is a raw path (four tiles). */
   { ...S('APPS', false, 'app driving', () => import('../screens/apps/index.js')), icon: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z' },
   S('OFFICE', false, 'agents at work', () => import('../screens/office/index.js')),
+  /* the conversation held from the paired iPhone, mirrored live (not one of the mockup's eighteen) */
+  { ...S('IPHONE', false, 'chat from your iPhone', () => import('../screens/iphone/index.js')), label: 'iPhone' },
 ];
 
 /* T6 milestone 1 (finding #194, Adit's approval 2026-11-14): eight places replace the flat list of
@@ -45,7 +47,7 @@ export const SCREENS = [
    icon: an ICON key from kit/icons.js. */
 const P = (id, label, icon, views) => ({ id, slug: id.toLowerCase(), label, icon, views });
 export const PLACES = [
-  P('HOME', 'Home', 'M4 11l8-7 8 7v8a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z', ['HOME', 'VOICE']),
+  P('HOME', 'Home', 'M4 11l8-7 8 7v8a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z', ['HOME', 'VOICE', 'IPHONE']),
   P('PROJECTS', 'Projects', 'PROJECTS', ['PROJECTS', 'CODE']),
   P('OFFICE', 'Office', 'OFFICE', ['OFFICE', 'COMMAND_CENTER', 'ORCHESTRATION', 'GOALS', 'TIMETABLE', 'AGENTSMITH', 'APPS']),
   P('RESEARCH', 'Research', 'RESEARCH', ['RESEARCH', 'NEWS', 'ATLAS']),
@@ -60,7 +62,7 @@ export const VIEW_LABELS = {
   HOME: 'Ask', VOICE: 'Voice', PROJECTS: 'Projects', CODE: 'Code', OFFICE: 'Floor', COMMAND_CENTER: 'Activity',
   ORCHESTRATION: 'Runs', GOALS: 'Jobs', TIMETABLE: 'Automations', AGENTSMITH: 'Toolsmith', APPS: 'Apps',
   RESEARCH: 'Jobs', NEWS: 'News', ATLAS: 'World', WIKI: 'Wiki', MEMORY: 'Memory', COMMS: 'Mail', MEDIA: 'Media',
-  BROWSER: 'Browser', SECURITY: 'Status', SETTINGS: 'Settings',
+  BROWSER: 'Browser', IPHONE: 'iPhone', SECURITY: 'Status', SETTINGS: 'Settings',
 };
 
 /* the place a screen belongs to (every screen is in exactly one place) */

@@ -5,6 +5,8 @@ Owner routes, from the Mac (the owner gate covers ``/api/phone/admin/``):
 * ``POST /api/phone/admin/pair/start``: a one-time pairing code and the addresses the phone can open.
 * ``GET  /api/phone/admin/devices``: the paired phones.
 * ``POST /api/phone/admin/revoke {id}`` and ``/revoke_all``.
+* ``GET  /api/phone/admin/transcript[?device=ID]``: what was said from each phone, for the iPhone screen on the Mac.
+  Not in the phone's allowed list, so a phone token cannot read it (``phone/access.py``).
 
 Phone routes (the phone's own ``Authorization: Device <token>`` opens exactly the list in ``phone/access.py``):
 
@@ -22,7 +24,7 @@ import threading
 import time
 from typing import Any
 
-from dourmouse.phone import eyes, pairing, passkey
+from dourmouse.phone import eyes, pairing, passkey, transcript
 
 from . import ApiError, Request, route
 
@@ -177,3 +179,10 @@ def passkey_login(req: Request) -> tuple[int, dict[str, Any]]:
 def phone_lock(req: Request) -> tuple[int, dict[str, Any]]:
     passkey.lock(_device_id(req))
     return 200, {"ok": True}
+
+
+@route("GET", "/api/phone/admin/transcript")
+def phone_transcript(req: Request) -> tuple[int, dict[str, Any]]:
+    if (req.user or "").startswith("phone:"):
+        raise ApiError(403, "the conversation is for the Mac")
+    return 200, transcript.read(req.arg("device").strip())
