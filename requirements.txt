@@ -5,6 +5,7 @@ numpy==2.5.1  # v5.6 neural orchestrator (pure-numpy MLP, no torch)
 pandas==3.0.5  # v8.16 ATLAS strategy sandbox — load() returns a DataFrame
 pyarrow==25.0.1  # parquet engine for pandas — forex_ops event archive reads .parquet, and pandas bundles no engine of its own
 segno==1.6.6  # v5.13 phone-link QR codes (pure-Python, zero native deps)
+cryptography>=44  # phone Face ID passkey check (dourmouse/phone/passkey.py); imported lazily, Face ID reports it missing
 worldmonitor-sdk==0.1.1  # v5.18 World Monitor tab (country briefs / risk feeds); module-level import
 pywebview==6.2.1  # v5.19 desktop shell native window (documented browser fallback without it)
 playwright==1.62.0  # v5.25 browser agent (drives the system Google Chrome via channel='chrome' — no browser download)

@@ -21,6 +21,23 @@ ALLOWED: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api/phone/me"),
     ("POST", "/api/phone/look"),     # camera eyes: photo plus question
     ("POST", "/api/phone/unpair"),   # the phone leaves on its own
+    ("GET", "/api/attention"),       # what needs approving, as a list
+    ("GET", "/api/confirm/details"),  # the full text of an approval before answering it
+    ("POST", "/api/attention/dismiss"),
+    ("POST", "/api/phone/passkey/begin"),     # Face ID: a challenge to sign
+    ("POST", "/api/phone/passkey/register"),  # Face ID: save this phone's passkey
+    ("POST", "/api/phone/passkey/login"),     # Face ID: prove it, get an unlock
+    ("POST", "/api/phone/lock"),              # forget the unlock, ask Face ID again
+})
+
+#: Open with the device token alone, so a locked phone can still unlock itself, say who it is, or leave.
+NO_UNLOCK_NEEDED: frozenset[tuple[str, str]] = frozenset({
+    ("GET", "/api/phone/me"),
+    ("POST", "/api/phone/unpair"),
+    ("POST", "/api/phone/passkey/begin"),
+    ("POST", "/api/phone/passkey/register"),
+    ("POST", "/api/phone/passkey/login"),
+    ("POST", "/api/phone/lock"),
 })
 
 _PREFIX = "Device "
@@ -38,9 +55,16 @@ def device_for_request(headers: Any, method: str, path: str) -> dict[str, Any] |
     token = token_from_headers(headers)
     if not token:
         return None
-    from . import pairing
+    from . import pairing, passkey
 
-    return pairing.authenticate(token)
+    device = pairing.authenticate(token)
+    if device is None:
+        return None
+    # A phone that has a Face ID passkey must have unlocked it lately for everything except the routes above.
+    if (method.upper(), path) not in NO_UNLOCK_NEEDED and passkey.has_passkey(device["id"]) \
+            and not passkey.unlocked(device["id"], headers.get("X-Unlock", "") or ""):
+        return None
+    return device
 
 
 def user_label(headers: Any, method: str, path: str) -> str | None:

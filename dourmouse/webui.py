@@ -2374,6 +2374,24 @@ class _Handler(BaseHTTPRequestHandler):
     # narrow: only these two exceptions, only here, and close_connection is
     # set so the server tears the socket down rather than trying to reuse it.
     # Any other exception still propagates and is still logged loudly.
+    def parse_request(self) -> bool:
+        """After the headers are read: a request that a reverse proxy on this Mac forwarded is not a loopback client.
+
+        ``tailscale serve`` (the https address the iPhone uses) connects from 127.0.0.1 and adds
+        ``Tailscale-User-Login`` / ``X-Forwarded-For``. Without this, every iPhone request would look like the
+        owner's own app and skip the login. A header only ever makes a request stricter: a local program that
+        forges one just loses its loopback exemption.
+        """
+        ok = super().parse_request()
+        self._via_proxy = False
+        if ok and self.client_address and self.client_address[0] in ("127.0.0.1", "::1", "localhost"):
+            forwarded = (self.headers.get("X-Forwarded-For", "") or "").split(",")[0].strip()
+            if forwarded or self.headers.get("Tailscale-User-Login") is not None \
+                    or self.headers.get("X-Forwarded-Host") is not None:
+                self._via_proxy = True
+                self.client_address = (forwarded or "100.100.100.100", self.client_address[1], *self.client_address[2:])
+        return ok
+
     def handle_one_request(self):
         try:
             super().handle_one_request()
@@ -2399,7 +2417,7 @@ class _Handler(BaseHTTPRequestHandler):
         import hmac
 
         token = getattr(self.server, "access_token", "") or ""
-        if not token:
+        if not token and not getattr(self, "_via_proxy", False):
             return True
         host = (self.client_address[0] if self.client_address else "") or ""
         if host in ("127.0.0.1", "::1", "localhost"):
@@ -2412,12 +2430,12 @@ class _Handler(BaseHTTPRequestHandler):
             if phone_access.device_for_request(self.headers, getattr(self, "command", "") or "", path) is not None:
                 return True
         auth = self.headers.get("Authorization", "")
-        if auth.startswith("Bearer ") and hmac.compare_digest(auth[7:].strip().encode("utf-8", "replace"), token.encode("utf-8")):
+        if token and auth.startswith("Bearer ") and hmac.compare_digest(auth[7:].strip().encode("utf-8", "replace"), token.encode("utf-8")):
             return True
         cookie = self.headers.get("Cookie", "")
         for part in cookie.split(";"):
             name, _, value = part.strip().partition("=")
-            if name == "dourmouse_session" and (
+            if name == "dourmouse_session" and token and (
                 # Phase H, A9: /api/login now issues a signed session value
                 # instead of the token itself. A cookie that still holds the
                 # raw token (set before this change) keeps working.
@@ -2493,6 +2511,7 @@ class _Handler(BaseHTTPRequestHandler):
             server=self.server, query=urllib.parse.parse_qs(parsed.query),
             body=self._read_json_body() if method == "POST" else {},
             user=self._session_user() or _phone_user(self.headers, method, parsed.path),
+            host=self.headers.get("Host", "") or "",
         )
         try:
             status, payload = handler(request)
@@ -2750,6 +2769,11 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/login":
             # v4.0: the token-login page is reachable WITHOUT auth.
             self._serve_static("login.html")
+            return
+        if path == "/iphone":
+            # The iPhone's page (Home Screen web app over Tailscale https). Served without a login so a fresh
+            # phone can pair; every call it makes carries its device token and, after Face ID, its unlock.
+            self._serve_static("iphone.html")
             return
         if path == "/mobile":
             # v5.13: the phone-pairing page is reachable WITHOUT auth (a
@@ -5654,6 +5678,7 @@ class _Handler(BaseHTTPRequestHandler):
             "console.html",
             "shell.html",
             "ask.html",
+            "iphone.html",
         ):
             widget_css = _UI_DIR / "spotify_widget.css"
             widget_js = _UI_DIR / "spotify_widget.js"
