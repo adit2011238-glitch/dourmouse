@@ -54,3 +54,10 @@
 [data-screen="RESEARCH"] .rs-answer p { margin: 4px 0; }
 [data-screen="RESEARCH"] .rs-ref { margin: 2px 0; overflow-wrap: anywhere; }
 
+
+/* the shared browser, watched from here */
+[data-screen="RESEARCH"] .rs-bhead { display: flex; align-items: center; gap: 8px; }
+[data-screen="RESEARCH"] .rs-bhead .lbl { margin: 0; }
+[data-screen="RESEARCH"] .rs-baddr { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tk-size-small); }
+[data-screen="RESEARCH"] .rs-bstage { margin-top: 8px; height: 420px; border-radius: 8px; background: var(--tk-fill); border: 1px solid var(--tk-separator); display: flex; align-items: center; justify-content: center; }
+[data-screen="RESEARCH"] .rs-bstage[data-empty="0"] .rs-bempty { display: none; }

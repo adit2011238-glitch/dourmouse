@@ -65,6 +65,10 @@ def _status(arguments: dict[str, Any]) -> str:
                       | {"kill_switch_engaged": info["kill"]["engaged"], "allowed_apps": [a["package"] for a in info["allowed"]]})
 
 
+def _battery(arguments: dict[str, Any]) -> str:
+    return "PHONE BATTERY: " + json.dumps(driver.battery(), sort_keys=True)
+
+
 def _snapshot(arguments: dict[str, Any]) -> str:
     return format_snapshot(driver.snapshot(actor=ACTOR))
 
@@ -123,6 +127,11 @@ def build_phone_driver_tools() -> list[Any]:
                          "trusted, is the screen on, which app is in front, the kill switch, and which apps are "
                          "allowed (all except the deny list). Call it when a phone tool is refused. Only the owner can change the deny list."),
             parameters={"type": "object", "properties": {}}, handler=_guard(_status)),
+        ToolSpec(
+            name="phone_battery",
+            description=("Read-only: the spare phone's battery level in percent, whether it is charging, and its "
+                         "temperature. Use it for any question about the phone's battery. Needs no app grant."),
+            parameters={"type": "object", "properties": {}}, handler=_guard(_battery)),
         ToolSpec(
             name="phone_driver_snapshot",
             description=("Read the controls on the spare phone's screen (class, text, description, clickable) for the app "

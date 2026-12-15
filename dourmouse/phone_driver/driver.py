@@ -41,6 +41,20 @@ def status(runner: Runner = subprocess.run) -> dict[str, Any]:
     return info
 
 
+def battery(runner: Runner = subprocess.run) -> dict[str, Any]:
+    """Read-only: level, charging and temperature from ``dumpsys battery``."""
+    from dourmouse.phone_driver import awake
+
+    return awake.battery(_ready(runner), runner)
+
+
+def _awake(serial: str, runner: Runner) -> None:
+    """Before a phone action: screen on, lock screen dismissed (Smart Lock permitting), stay awake while charging."""
+    from dourmouse.phone_driver import awake
+
+    awake.ready_screen(serial, runner)
+
+
 def _front(serial: str, runner: Runner) -> str:
     package = adb.foreground_package(serial, runner)
     policy.check_drivable(package)
@@ -49,6 +63,10 @@ def _front(serial: str, runner: Runner) -> str:
 
 def snapshot(*, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
     serial = _ready(runner)
+    from dourmouse.phone_driver import awake
+
+    if adb.screen_on(serial, runner):
+        awake.keep_awake(serial, runner)  # an awake phone stays awake while the model works
     if not adb.screen_on(serial, runner):
         raise AppDriverError("not_running", "the phone screen is off. Waking it is an act that asks the owner (phone_driver_key wake).")
     package = _front(serial, runner)
@@ -204,8 +222,9 @@ def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runne
     serial = _ready(runner)
     if dry_run:
         return {"dry_run": True, "detail": f"DRY RUN, nothing done: would open {package} on the phone"}
+    _awake(serial, runner)  # opening was approved: wake the screen and keep it awake
     if not adb.screen_on(serial, runner):
-        raise AppDriverError("not_running", "the phone screen is off; wake it first (phone_driver_key wake).")
+        raise AppDriverError("not_running", "the phone screen is off and did not wake; wake it first (phone_driver_key wake).")
     safety.begin_action(f"phone:{package}", "open")
     try:
         adb.launch(serial, package, runner)
@@ -243,11 +262,14 @@ def search_web(query: str, *, dry_run: bool = False, actor: str = "model", runne
     serial = _ready(runner)
     if dry_run:
         return {"dry_run": True, "detail": f"DRY RUN, nothing done: would search Google for {query!r} in Chrome on the phone", "results": []}
+    _awake(serial, runner)  # the search itself was approved; Smart Lock opens a trusted phone
     if not adb.screen_on(serial, runner):
-        adb.wake(serial, runner)  # the search itself was approved; Smart Lock opens a trusted phone
-        time.sleep(1.0)
-        if not adb.screen_on(serial, runner):
-            raise AppDriverError("not_running", "the phone screen is off and did not wake.")
+        raise AppDriverError("not_running", "the phone screen is off and did not wake.")
+    from dourmouse.phone_driver import awake as _aw
+
+    if _aw.keyguard_showing(serial, runner):
+        # Seen live 2026-12-16: the page loads hidden behind the lock screen and Chrome times out. Never bypass the lock.
+        raise AppDriverError("not_running", "the phone is on its lock screen and Smart Lock did not open it. Unlock it once, then ask again.")
     safety.begin_action(f"phone:{CHROME}", "search")
     try:
         adb.view_url(serial, SEARCH_URL + quote_plus(query), CHROME, runner)
@@ -263,10 +285,11 @@ def _read_results(serial: str, runner: Runner) -> list[str]:
     control tree is read, and failing that a screenshot is described."""
     from dourmouse.phone_driver import cdp
 
+    why = ""
     try:
         text = _devtools_text(serial, runner, cdp)
-    except AppDriverError:
-        text = ""
+    except AppDriverError as exc:
+        text, why = "", str(exc)
     if text:
         return cdp.clean_results(safety.scrub(text) or "")
     lines: list[str] = []
@@ -282,7 +305,12 @@ def _read_results(serial: str, runner: Runner) -> list[str]:
             lines = _page_lines(tree)
             break
     else:
-        raise AppDriverError("failed", "Chrome did not show the search results: the phone may be locked or offline.")
+        from dourmouse.phone_driver import awake
+
+        front = adb.foreground_package(serial, runner) or "nothing readable"
+        state = "on the lock screen" if awake.keyguard_showing(serial, runner) else f"showing {front}"
+        raise AppDriverError("failed", f"Chrome did not show the search results: the phone is {state}"
+                                       + (f" (DevTools: {why})" if why else "") + ".")
     if len(lines) < 4:  # Chrome keeps web content out of the control tree: read the screenshot instead
         png = adb.screenshot_png(serial, runner)
         from dourmouse.phone import eyes
@@ -302,6 +330,8 @@ def _devtools_text(serial: str, runner: Runner, cdp) -> str:
             if mine:
                 tab = mine[0]
                 text = cdp.page_text(port, tab["id"])
+                if text.lstrip().startswith(("This site can’t be reached", "This site can't be reached")):
+                    raise AppDriverError("failed", "Chrome on the phone could not reach Google (" + " ".join(text.split())[:120] + ").")
                 if len(text) > 300:
                     return text  # the tab stays open: the owner may want to read the page too
             time.sleep(0.8)

@@ -27,6 +27,12 @@ from .adb import check_package
 MAX_GRANT_MINUTES = 480
 _lock = threading.RLock()
 
+#: Always refused, in every mode: Tailscale carries the link to this Mac, so driving it could cut the phone off.
+ALWAYS_DENIED_PACKAGES = frozenset({"com.tailscale.ipn", "com.tailscale.ipn.android"})
+ALWAYS_DENIED_FRAGMENTS = ("tailscale",)
+
+#: The wider deny list. Since the owner's typed yes of 2026-12-15 it applies only when allow-all is switched off
+#: (DOURMOUSE_PHONE_ALLOW_ALL=0); with allow-all on, only Tailscale is refused.
 DENIED_PACKAGES = frozenset({
     "com.android.settings", "com.oneplus.setting", "com.oneplus.opbackup", "com.android.systemui",
     "com.android.packageinstaller", "com.google.android.packageinstaller", "com.android.permissioncontroller",
@@ -54,9 +60,10 @@ def allow_all_enabled() -> bool:
 
 def deny_reason(package: str) -> str | None:
     folded = (package or "").strip().casefold()
-    if folded in DENIED_PACKAGES:
+    wide = not allow_all_enabled()
+    if folded in ALWAYS_DENIED_PACKAGES or (wide and folded in DENIED_PACKAGES):
         return f"{package} is on the hard deny list"
-    for fragment in DENIED_FRAGMENTS:
+    for fragment in (DENIED_FRAGMENTS if wide else ALWAYS_DENIED_FRAGMENTS):
         if fragment in folded:
             return f"{package} looks like a {fragment} app, which is on the hard deny list"
     return None

@@ -35,9 +35,9 @@ def find_adb() -> str | None:
 
 
 def _env() -> dict[str, Any]:
-    """Extra subprocess arguments: the cable-free phone is driven through our own adb server."""
-    if not wireless.saved_address():
-        return {}
+    """Extra subprocess arguments: the phone is always driven through our own adb server, never the default one on
+    port 5037. Another program (Splashtop XDisplay bundles adb 1.0.40) can own that port, and an adb of another
+    version kills and restarts it, which drops the phone link mid-task."""
     return {"env": {**os.environ, "ANDROID_ADB_SERVER_PORT": wireless.SERVER_PORT}}
 
 
