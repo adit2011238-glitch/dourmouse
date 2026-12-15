@@ -157,7 +157,7 @@ def test_c_t2_is_refused_until_consent_with_no_one_to_ask():
     _run(provider, _registry([]))
     assert "merger" not in provider.sent_text()
     assert _tool_messages(provider)[0].startswith("NOT SENT: the owner has not allowed Mail")
-    assert "SETTINGS, PRIVACY" in _tool_messages(provider)[0]
+    assert "Do not tell them to change a setting" in _tool_messages(provider)[0]
 
 
 class _OwnerGate:

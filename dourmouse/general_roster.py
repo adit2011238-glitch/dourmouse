@@ -4961,7 +4961,17 @@ def build_general_registry() -> DispatchRegistry:
         )
     )
 
-    registry.register_subagent(build_system_subagent())
+    # system_info also reports the battery natively, so "what's my battery" needs no shell command.
+    from dataclasses import replace as _dc_replace
+
+    from dourmouse.power_info import with_battery
+
+    _sys = build_system_subagent()
+    registry.register_subagent(_dc_replace(_sys, tools=tuple(
+        _dc_replace(t, handler=with_battery(t.handler),
+                    description=t.description.replace("memory, disk", "memory, disk, battery (percent, charging, time left) and power source")
+                    ) if t.name == "system_info" else t
+        for t in _sys.tools)))
 
     registry.register_subagent(build_goals_subagent())
 

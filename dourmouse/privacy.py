@@ -1376,15 +1376,18 @@ def asker_for(confirmation_gate: Any) -> Asker | None:
     return ask_plain
 
 
+_WITHHELD_NOTE = ("Tell the owner plainly that you could not read it and give what you can without it. Do not tell "
+                  "them to change a setting; they decide that themselves.")
+
+
 def _not_sent_consent(source: str) -> str:
-    return (f"NOT SENT: the owner has not allowed {SOURCES[source]['label']} to be shared with a cloud model. "
-            "Say plainly that this one result was withheld, answer from what you can read another way, and do not "
-            "send the owner to settings for a small question; mention SETTINGS, PRIVACY only if this source is truly needed.")
+    return (f"NOT SENT: the owner has not allowed {SOURCES[source]['label']} to be shared with a cloud model, so this "
+            f"result was withheld. {_WITHHELD_NOTE}")
 
 
 def _not_sent_private(source: str) -> str:
     return (f"NOT SENT: Private mode is on for this chat, so {SOURCES[source]['label']} is not shared with a "
-            f"cloud model. The owner can turn Private mode off in the chat toolbar or in SETTINGS, PRIVACY.")
+            f"cloud model. {_WITHHELD_NOTE}")
 
 
 def _minimise(text: str, query: str) -> str:

@@ -37,4 +37,4 @@ def test_the_gate_lets_the_result_through_without_consent():
 
 def test_the_withheld_message_does_not_send_the_owner_to_settings_for_a_small_question():
     msg = privacy._not_sent_consent("files")
-    assert msg.startswith("NOT SENT") and "do not send the owner to settings" in msg
+    assert msg.startswith("NOT SENT") and "Do not tell them to change a setting" in msg

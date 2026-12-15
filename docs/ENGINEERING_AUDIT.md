@@ -6598,6 +6598,14 @@ What changed. The panel now says so on that page and points to Open externally. 
 
 Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
 
+### Finding #246 (2026-12-15, medium, fix): Battery is reported natively; withheld results no longer point the AI at Settings
+
+Why. Asked "what's my laptop battery", the AI called `system_info` (no battery field), then said a shell command was blocked and told the owner to change a privacy setting. Live on port 8765 the reply was "this tool doesn't report battery".
+
+What changed. `power_info.py` reads `pmset -g batt` itself (fixed arguments, no model-chosen command) and `system_info` now also returns `BATTERY: 64%, discharging, 3:12 remaining` and `POWER SOURCE`; its description says so. The consent and Private-mode withheld messages no longer mention settings at all: they tell the AI to say it could not read the result and answer without it.
+
+Honest limits. The owner-facing consent question still names SETTINGS, PRIVACY (it is the human prompt, not a tool result). The wrapper lives in `general_roster.py` because `system_access.py` carried another thread's uncommitted edit.
+
 ### Finding #245 (2026-12-15, medium, fix): Wider read-only status allowlist; the withheld message stops sending the owner to Settings
 
 Why. From the iPhone app, "what's my laptop battery" ran a shell command and the Files gate withheld it, then the AI told the owner to change a privacy setting.
