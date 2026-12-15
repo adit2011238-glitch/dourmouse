@@ -6675,3 +6675,11 @@ Honest limits. A green run now says nothing about Windows.
 What changed. Adit decided the OnePlus is a device Dourmouse controls and reads, not a remote, so `ui/phone.html`, its `/phone` route and its test are gone. The pairing code, device tokens, allow list and camera-answer route stay for the iPhone app.
 
 Honest limits. The page was only run on the real phone as far as pairing; its microphone test on the OnePlus was not completed.
+
+### Finding #251 (2026-12-15, medium, feature): Research shows its browsing in a visible browser panel
+
+What was missing. The research agent read the web with tools the owner could not see, so a source was only visible as a citation afterwards.
+
+What changed. `dourmouse/browser_agent.py` gains `show_source_in_pane` and `search_page_url`: after a research web search or a successful page read, the search results page or the page itself loads in the same Electron pane tab the BROWSER screen shows (no second browser). It is queued in the background, does nothing without the Electron shell, never launches a hidden Chrome, and leaves a tab the owner is controlling alone. `dourmouse/general_roster.py` wraps the tools of `research_info` and the `research_*` tools only. The search uses DuckDuckGo, so no sign-in is involved. The Research screen gets a Browser card (`ui/assets/os/screens/research/browser-panel.js`) that places the shared view over its stage and hides it when the card is collapsed, an overlay opens, or the screen is left. Tests: `dourmouse/tests/test_research_watch_pane.py`.
+
+Honest limits. The panel was not clicked through in the running app and needs an app restart to be seen. Pages the pipeline's own fetch stage reads (not the roster tools) are not mirrored. A page the owner is steering is not replaced, so that source is not shown.
