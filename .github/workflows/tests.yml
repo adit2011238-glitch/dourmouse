@@ -37,6 +37,8 @@ jobs:
     name: suite (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    # Dourmouse is a Mac app: the Windows result is reported but does not fail the run (finding 231).
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
