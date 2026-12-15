@@ -190,6 +190,12 @@ def press_key(key: str, *, dry_run: bool = False, actor: str = "model", runner: 
 
 
 def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
+    from dourmouse.phone_driver import names
+
+    if names.needs_resolving(package):
+        # an app name ("camera") or a wrong guess (com.android.camera): pick what is installed, OnePlus first
+        serial = _ready(runner)
+        package = names.resolve(package, names.installed_packages(serial, runner))
     package = adb.check_package(package)
     policy.check_drivable(package)  # denied or not allowed: refused before the phone is touched
     serial = _ready(runner)
