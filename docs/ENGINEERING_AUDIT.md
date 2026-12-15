@@ -6598,6 +6598,14 @@ What changed. The panel now says so on that page and points to Open externally. 
 
 Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
 
+### Finding #244 (2026-12-15, high, fix): Read-only local commands skip the privacy gate; long Claude turns no longer die at 180s; build requests stay on Claude
+
+Why. "What models are locally available" ran `ollama list` and the Files gate refused its output, then the model told the owner to change Settings. "Build me a neural network..." matched the `system` agent in the planner peek, so Claude-front mode ran it on gpt-oss:120b, and the Claude CLI turn was killed at the hard-coded 180s with the misleading "(task still running)".
+
+What changed. `privacy.is_safe_local_command` lists exact read-only commands (ollama list/ps, pwd, whoami, date, uname, version checks); anything with a shell operator, an argument outside the list, or `ls` and `git status` also keep it (they list file names). `ClaudeCliClient` uses `DOURMOUSE_CLAUDE_TIMEOUT` (default 900s); the timeout message now says the turn was stopped. `dispatch._looks_like_build_task` keeps build/write requests on Claude instead of the planner's guessed agent. Tests: `test_safe_local_commands.py`, `test_routing_simplified.py`.
+
+Honest limits. A turn longer than 15 minutes is still stopped, with a clear message; there is no background-finish-and-post yet. The build-request pattern is a regex and will miss unusual phrasing. The running server must be restarted.
+
 ### Finding #243 (2026-12-15, high, fix): One routing rule, tools on every backend, untrusted-content labels, Dourmouse Projects vs Freebuff
 
 Why. A delegated "research X" ran as one tool-less Gemini call and came back unsourced. The Gemini client also ignored tools, so a turn that fell back to it after Ollama Cloud answered 402 could not search or fetch (`GeminiClient._create`). A request to send context to "the project" went to the Freebuff agent, which was registered under the domain "Projects"; Dourmouse's own Projects store had no model tools at all.

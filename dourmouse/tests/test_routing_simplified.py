@@ -126,3 +126,23 @@ def test_gemini_client_sends_tools_and_returns_tool_calls(monkeypatch):
     contents, _ = gb.messages_to_contents(msgs)
     assert contents[1]["role"] == "model" and "functionCall" in contents[1]["parts"][0]
     assert contents[2]["parts"][0]["functionResponse"]["name"] == "web_search"
+
+
+def test_build_requests_stay_on_claude():
+    from dourmouse.general_roster import build_general_registry
+
+    reg = build_general_registry()
+    q = "build me a neural network that recognizes hand symbols from a webcam"
+    assert dispatch._looks_like_build_task(q)
+    assert dispatch._split_backend(dispatch._effective_split_agent(None, q, reg)) == "claude"
+    assert not dispatch._looks_like_build_task("how many unread emails do I have")
+
+
+def test_claude_turn_timeout_is_long_and_configurable(monkeypatch):
+    monkeypatch.delenv("DOURMOUSE_CLAUDE_TIMEOUT", raising=False)
+    assert dispatch.claude_orchestrator_timeout() == 900
+    assert dispatch.ClaudeCliClient(tab="t").timeout == 900
+    monkeypatch.setenv("DOURMOUSE_CLAUDE_TIMEOUT", "1800")
+    assert dispatch.claude_orchestrator_timeout() == 1800
+    monkeypatch.setenv("DOURMOUSE_CLAUDE_TIMEOUT", "abc")
+    assert dispatch.claude_orchestrator_timeout() == 900

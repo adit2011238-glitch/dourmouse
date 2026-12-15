@@ -3934,6 +3934,18 @@ def _agent_split_map() -> dict[str, str]:
     return _agent_split_cache
 
 
+_BUILD_TASK_RE = re.compile(
+    r"\b(build|write|create|make|implement|code|develop|train|design)\b.{0,60}?\b(neural network|model|classifier|app|"
+    r"application|program|script|website|game|simulation|algorithm|pipeline|bot|api|function|library|tool)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _looks_like_build_task(text: str) -> bool:
+    """A request to build or write something (as opposed to look something up)."""
+    return bool(_BUILD_TASK_RE.search(text[:2000]))
+
+
 def _effective_split_agent(
     forced_agent: str | None, last_user: str, registry: DispatchRegistry
 ) -> str | None:
@@ -3952,6 +3964,10 @@ def _effective_split_agent(
     if forced_agent:
         return forced_agent
     if not last_user:
+        return None
+    if _looks_like_build_task(str(last_user)):
+        # 2026-12-15: "build me a neural network ..." matched the `system` agent and ran on gpt-oss:120b, took 225s
+        # and failed. Building or writing code is the main work, not a lookup: it stays on the owner's Claude.
         return None
     try:
         from dourmouse.planner import find_agents_for_query
@@ -4076,14 +4092,24 @@ def _standing_instructions(messages: list[dict[str, Any]]) -> str:
     return f"Standing instructions for this conversation (follow them):\n{text}\n\n" if text else ""
 
 
+def claude_orchestrator_timeout() -> int:
+    """Seconds a Claude CLI orchestrator turn may run before it is stopped: DOURMOUSE_CLAUDE_TIMEOUT, default 900
+    (15 minutes). The old default was 180, which cut off real build and research tasks."""
+    try:
+        return max(30, int(os.environ.get("DOURMOUSE_CLAUDE_TIMEOUT", "").strip() or 900))
+    except ValueError:
+        return 900
+
+
 class ClaudeCliClient:
     """chat.completions.create()-shaped adapter routing through the real
     Claude Code CLI. See the module comment above this class for the
     full rationale."""
 
-    def __init__(self, cwd: str | None = None, timeout: int = 180, tab: str | None = None) -> None:
+    def __init__(self, cwd: str | None = None, timeout: int | None = None, tab: str | None = None) -> None:
         self.cwd = cwd or _claude_orchestrator_cwd()
-        self.timeout = timeout
+        # A real build or research task takes minutes; the old 180s cap killed it and returned a timeout.
+        self.timeout = timeout if timeout is not None else claude_orchestrator_timeout()
         # Real, live-reproduced bug (2026-09-12 production-testing sweep):
         # without this, every top-level Claude-front conversation from
         # every tab shared ONE real Claude CLI session for the process's

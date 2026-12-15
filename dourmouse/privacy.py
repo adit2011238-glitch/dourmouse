@@ -178,6 +178,34 @@ _T1_AGENTS = frozenset({
 })
 
 
+#: Local read-only commands whose output holds nothing private (versions, installed model names, the working
+#: directory). They run without the Files consent. Anything with a shell operator, a path or another argument
+#: is not on this list and keeps the gate.
+_SAFE_LOCAL_COMMANDS: frozenset[tuple[str, ...]] = frozenset({
+    ("ollama", "list"), ("ollama", "ps"), ("ollama", "--version"), ("ollama", "-v"),
+    ("pwd",), ("whoami",), ("date",), ("uname",), ("uname", "-a"), ("uname", "-m"), ("sw_vers",), ("hostname",),
+    ("python3", "--version"), ("node", "--version"), ("git", "--version"), ("npm", "--version"),
+})
+_SHELL_OPERATORS = re.compile(r"[;&|<>$`()\\\n\r{}*?~]")
+
+
+def is_safe_local_command(arguments: Any) -> bool:
+    """True for a run_command call that is exactly one of the read-only local commands above."""
+    if not isinstance(arguments, dict):
+        return False
+    command = arguments.get("command")
+    if not isinstance(command, str) or _SHELL_OPERATORS.search(command):
+        return False
+    try:
+        parts = tuple(shlex.split(command))
+    except ValueError:
+        return False
+    if parts not in _SAFE_LOCAL_COMMANDS:
+        return False
+    return True
+
+
+
 def classify(name: str, arguments: Any, agent: str | None = None) -> tuple[str, str | None]:
     """``(tier, source)`` of a tool's result. T3 is decided separately by
     ``t3_reason`` because it depends on the result's content too."""
@@ -191,6 +219,8 @@ def classify(name: str, arguments: Any, agent: str | None = None) -> tuple[str, 
             if _inside_workspace(path):
                 return "T1", None
         return "T2", _PATH_TOOLS[name]
+    if name == "run_command" and is_safe_local_command(arguments):
+        return "T1", None
     if name in _T2_TOOLS:
         return "T2", _T2_TOOLS[name]
     if name in _T0_TOOLS or name.startswith(_T0_PREFIXES):
