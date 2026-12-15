@@ -926,6 +926,76 @@ def _claims_finished_work(text: str) -> bool:
     return bool(_COMPLETION_CLAIM_RE.search(text or ""))
 
 
+#: A backend that answered 401/402/403/404 is skipped for this long, so a chat does not try it first on every turn.
+_BACKEND_COOLDOWN_S = 600.0
+_dead_backends: dict[str, tuple[float, str]] = {}
+_dead_lock = threading.Lock()
+
+
+def _backend_label(client: Any) -> str:
+    name = type(client).__name__
+    if name == "ClaudeCliClient":
+        return "Claude CLI"
+    if name == "GeminiClient":
+        return "Gemini"
+    if name == "OllamaNativeClient":
+        return "Ollama Cloud"
+    return {"OpenAI": "the cloud model"}.get(name, name)
+
+
+def _plain_reason(exc: BaseException) -> str:
+    status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    text = str(exc).lower()
+    if status == 402 or "payment required" in text:
+        return "it has no credit left"
+    if status in (401, 403) or "unauthorized" in text or "forbidden" in text:
+        return "its key was rejected"
+    if status == 404 or "http error 404" in text:
+        return "it does not have that model"
+    return "it did not answer"
+
+
+def _mark_backend_dead(client: Any, exc: BaseException, label: str | None = None) -> None:
+    with _dead_lock:
+        _dead_backends[label or _backend_label(client)] = (time.monotonic() + _BACKEND_COOLDOWN_S, _plain_reason(exc))
+
+
+def _backend_dead_reason(label: str) -> str | None:
+    with _dead_lock:
+        entry = _dead_backends.get(label)
+        if entry is None:
+            return None
+        if entry[0] <= time.monotonic():
+            del _dead_backends[label]
+            return None
+        return entry[1]
+
+
+def reset_backend_health() -> None:
+    """Forget which backends were refused (tests, and a settings change)."""
+    with _dead_lock:
+        _dead_backends.clear()
+
+
+class BackendUnavailableError(RuntimeError):
+    """Every backend this turn could use refused it. The text is one plain sentence for the owner."""
+
+
+def _plain_backend_error(first_label: str, exc: BaseException, tried: list[str]) -> str:
+    sentence = f"{first_label} could not be used because {_plain_reason(exc)}."
+    others = "; ".join(tried) if tried else "no other backend is switched on (Claude CLI needs Claude mode on and a signed-in CLI, Gemini needs a key)"
+    return f"{sentence} I also tried: {others}." if tried else f"{sentence} Nothing else was available: {others}."
+
+
+_ALREADY_DONE_RE = re.compile(
+    r"\b(already\s+(done|did|looked|checked|sent|completed|finished|handled|have|got|ran|found)|"
+    r"i('ve| have)\s+already|that('s| is)\s+already\s+(done|been))\b", re.IGNORECASE)
+
+
+def _claims_already_done(text: str) -> bool:
+    return bool(_ALREADY_DONE_RE.search(text or ""))
+
+
 def _backend_unavailable(exc: BaseException) -> bool:
     """True when the provider refused outright and no retry will change that: billing (402), a rejected key
     (401), a forbidden account (403) or a model this backend does not have (404). B-001, B-015: Ollama Cloud answering 402 used to end the turn there."""
@@ -964,13 +1034,13 @@ def _fallback_backends(current: Any) -> list[tuple[str, Any, str]]:
 
         if gemini_backend.gemini_configured():
             out.append(("Gemini", _new_gemini_fallback_client(), gemini_backend.GEMINI_DEFAULT_MODEL))
-    return out
+    return [b for b in out if _backend_dead_reason(b[0]) is None]
 
 
 def _answer_from_fallback(
     current: Any, exc: BaseException, *, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
     call_log: list[dict[str, Any]] | None, on_delta: Callable[[str], None] | None,
-    on_thinking: Callable[[str], None] | None,
+    on_thinking: Callable[[str], None] | None, tried: list[str] | None = None,
 ) -> Any | None:
     """The first fallback backend's real answer to this call, or None when there is none to try or every one
     failed (the caller then raises the original error, so nothing is hidden). The answer carries
@@ -991,11 +1061,17 @@ def _answer_from_fallback(
         except Exception as fb_exc:  # noqa: BLE001 - try the next backend; the original error is raised if none answers
             if _is_transient_error(fb_exc):
                 last_transient = fb_exc
+            if _backend_unavailable(fb_exc):
+                _mark_backend_dead(client, fb_exc, label)
+            if tried is not None:
+                tried.append(f"{label} ({_plain_reason(fb_exc)})")
             continue
         text = str(getattr(response.choices[0].message, "content", "") or "")
         if text.startswith(("CLAUDE ORCHESTRATOR (reported honestly)", "GEMINI (reported honestly)")):
             if _looks_like_network_failure(text):
                 last_transient = ConnectionError(text[:300])
+            if tried is not None:
+                tried.append(f"{label} (it could not answer)")
             continue  # that backend failed too: its own error line is not an answer
         response.choices[0].message.dourmouse_backend_fallback = {"backend": label, "model": model, "reason": reason}
         return response
@@ -1083,6 +1159,17 @@ def _call_with_retry_inner_impl(
             nonlocal shown_anything
             shown_anything = True
             real_thinking(text)
+    _known_dead = _backend_dead_reason(_backend_label(client))
+    if _known_dead is not None and not shown_anything:
+        # This backend was refused a moment ago (no credit, bad key): go straight to the next one.
+        _skip_exc = RuntimeError(f"HTTP Error 402: {_known_dead}") if "credit" in _known_dead else RuntimeError(_known_dead)
+        _tried: list[str] = []
+        _answered = _answer_from_fallback(
+            client, _skip_exc, messages=messages, tools=tools, call_log=call_log,
+            on_delta=stream_on_delta, on_thinking=stream_on_thinking, tried=_tried,
+        )
+        if _answered is not None:
+            return _answered
     while True:
         try:
             if call_log is not None:
@@ -1104,12 +1191,15 @@ def _call_with_retry_inner_impl(
             last_exc = exc
             if not _is_transient_error(exc):
                 if _backend_unavailable(exc) and not shown_anything:
+                    _mark_backend_dead(client, exc)
+                    tried: list[str] = []
                     answered = _answer_from_fallback(
                         client, exc, messages=messages, tools=tools, call_log=call_log,
-                        on_delta=stream_on_delta, on_thinking=stream_on_thinking,
+                        on_delta=stream_on_delta, on_thinking=stream_on_thinking, tried=tried,
                     )
                     if answered is not None:
                         return answered
+                    raise BackendUnavailableError(_plain_backend_error(_backend_label(client), exc, tried)) from exc
                 raise
             if shown_anything:
                 raise
@@ -6296,6 +6386,14 @@ def _run_dispatch_loop(
                         transcript[-1]["text"] = shown(text)
                     if messages and messages[-1].get("role") == "assistant":
                         messages[-1]["content"] = text
+            # 2026-12-15: "already done" with no tool run this turn. A follow-up like "look them up again" was
+            # answered "that's already done" from memory of an earlier turn, and nothing was re-checked.
+            if tools_used == 0 and bool(scoped_tools) and _claims_already_done(text) and "[DOURMOUSE: no tool ran" not in text:
+                text += "\n\n[DOURMOUSE: no tool ran for this reply, so nothing was re-checked. Ask again if you want it done now.]"
+                if transcript and transcript[-1].get("type") == "assistant_text":
+                    transcript[-1]["text"] = shown(text)
+                if messages and messages[-1].get("role") == "assistant":
+                    messages[-1]["content"] = text
             # v13 Grounded Mode: the nudge budget above is spent and the
             # model STILL used zero tools despite real ones being offered.
             # Never let this pass silently as if it had been researched —

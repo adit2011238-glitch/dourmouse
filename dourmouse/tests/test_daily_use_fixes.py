@@ -169,6 +169,7 @@ class _Answering:
 
 
 def _call(client, **extra):
+    dispatch.reset_backend_health()
     return dispatch._call_with_retry_inner_impl(
         client, model="gpt-oss:20b", messages=[{"role": "user", "content": "hi"}], tools=[], config=None, **extra
     )
@@ -203,12 +204,13 @@ class TestBackendFallbackB001B015:
         assert out.choices[0].message.content == "from gemini"
         assert out.choices[0].message.dourmouse_backend_fallback["backend"] == "Gemini"
 
-    def test_the_original_error_surfaces_when_nothing_else_is_available(self, monkeypatch):
+    def test_a_plain_sentence_is_raised_when_nothing_else_is_available(self, monkeypatch):
         monkeypatch.delenv("DOURMOUSE_FALLBACK_DISABLED", raising=False)
         monkeypatch.setenv("DOURMOUSE_ORCHESTRATOR_MODE", "off")
         monkeypatch.setattr("dourmouse.gemini_backend.gemini_configured", lambda: False)
-        with pytest.raises(urllib.error.HTTPError):
+        with pytest.raises(dispatch.BackendUnavailableError) as err:
             _call(_Refusing(_http_402()))
+        assert "no credit" in str(err.value) and "HTTP Error" not in str(err.value) and "402" not in str(err.value)
 
     def test_a_failed_claude_falls_through_to_gemini(self, monkeypatch):
         failing = _Answering("CLAUDE ORCHESTRATOR (reported honestly): not signed in")
