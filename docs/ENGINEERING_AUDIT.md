@@ -6598,6 +6598,14 @@ What changed. The panel now says so on that page and points to Open externally. 
 
 Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
 
+### Finding #251 (2026-12-15, medium, fix): Phone stays awake and unlocked while the model works; phone_battery tool; clearer search failure
+
+Why. The phone fell back asleep and onto the lock screen between actions, so a Chrome search failed with "the phone may be locked or offline", and there was no way to ask the phone's battery.
+
+What changed. `phone_driver/awake.py`: before an open or search the screen is woken and the keyguard dismissed (Smart Lock decides whether it opens), and "stay awake while charging" is set; the owner's own value is saved to disk and put back after 120 s without phone work. No lock, PIN, Smart Lock or other security setting is touched (a test checks the commands). New read-only tool `phone_battery` (level, charging, temperature, health from `dumpsys battery`). When Chrome shows no results the error now says whether the phone is on the lock screen or which app is in front, and the DevTools reason.
+
+Honest limits. Stub phone only: nothing was run against the real phone, so whether Smart Lock lets the keyguard go on the 6T, and why the search failed live, are not confirmed. The search edits sit inside the wireless thread's uncommitted `search_web`, so they ship with that thread's commit.
+
 ### Finding #250 (2026-12-15, high, owner decision): Phone hard deny list removed; only Tailscale is blocked
 
 Why. The owner typed "yes remove the deny list" (18:34Z) after being told it opens Settings, Play Store, Wallet, banking and password apps, Termux and the ADB shell to the phone driver, with only Tailscale kept blocked so the AI cannot cut its own link.

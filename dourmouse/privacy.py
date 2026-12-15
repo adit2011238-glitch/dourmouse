@@ -141,7 +141,7 @@ _T1_TOOLS = frozenset({
     "apply_search_replace", "apply_patch", "delete_path", "undo_last_change", "open_path", "open_file_preview",
     "player_play", "player_pause", "player_seek", "player_now_playing", "clipboard_set", "read_upload",
     "list_running_apps", "list_app_windows", "activate_app", "quit_app", "send_app_keystrokes", "press_app_key",
-    "click_app_menu_item", "app_driver_status", "app_driver_stop", "phone_driver_status", "phone_driver_stop",
+    "click_app_menu_item", "app_driver_status", "app_driver_stop", "phone_driver_status", "phone_battery", "phone_driver_stop",
     "list_panel_types", "open_panel", "close_panel", "move_panel", "resize_panel", "organize_panels",
     "generate_ui_component_spec", "generate_3d_model_spec", "list_manifest", "read_manifest_entry",
     "write_manifest_entry",

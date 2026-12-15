@@ -65,6 +65,10 @@ def _status(arguments: dict[str, Any]) -> str:
 
 
 def _snapshot(arguments: dict[str, Any]) -> str:
+def _battery(arguments: dict[str, Any]) -> str:
+    return "PHONE BATTERY: " + json.dumps(driver.battery(), sort_keys=True)
+
+
     return format_snapshot(driver.snapshot(actor=ACTOR))
 
 
@@ -123,6 +127,11 @@ def build_phone_driver_tools() -> list[Any]:
         ToolSpec(
             name="phone_driver_look",
             description=("Describe the spare phone's screen in words from a screenshot: use it when the snapshot is empty or "
+        ToolSpec(
+            name="phone_battery",
+            description=("Read-only: the spare phone's battery level in percent, whether it is charging, and its "
+                         "temperature. Use it for any question about the phone's battery. Needs no app grant."),
+            parameters={"type": "object", "properties": {}}, handler=_guard(_battery)),
                          "unclear (pictures, web views, games) or to check that an act worked. Optional question, like "
                          "'is the Instagram login page showing?'. Same limits as a snapshot: an allowed app in front."),
             parameters={"type": "object", "properties": {"question": {"type": "string"}}}, handler=_guard(_look)),

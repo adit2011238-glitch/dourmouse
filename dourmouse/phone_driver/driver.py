@@ -41,6 +41,20 @@ def status(runner: Runner = subprocess.run) -> dict[str, Any]:
     return info
 
 
+def battery(runner: Runner = subprocess.run) -> dict[str, Any]:
+    """Read-only: level, charging and temperature from ``dumpsys battery``."""
+    from dourmouse.phone_driver import awake
+
+    return awake.battery(_ready(runner), runner)
+
+
+def _awake(serial: str, runner: Runner) -> None:
+    """Before a phone action: screen on, lock screen dismissed (Smart Lock permitting), stay awake while charging."""
+    from dourmouse.phone_driver import awake
+
+    awake.ready_screen(serial, runner)
+
+
 def _front(serial: str, runner: Runner) -> str:
     package = adb.foreground_package(serial, runner)
     policy.check_drivable(package)
@@ -49,6 +63,10 @@ def _front(serial: str, runner: Runner) -> str:
 
 def snapshot(*, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
     serial = _ready(runner)
+    from dourmouse.phone_driver import awake
+
+    if adb.screen_on(serial, runner):
+        awake.keep_awake(serial, runner)  # an awake phone stays awake while the model works
     if not adb.screen_on(serial, runner):
         raise AppDriverError("not_running", "the phone screen is off. Waking it is an act that asks the owner (phone_driver_key wake).")
     package = _front(serial, runner)
@@ -204,6 +222,7 @@ def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runne
     if not adb.screen_on(serial, runner):
         raise AppDriverError("not_running", "the phone screen is off; wake it first (phone_driver_key wake).")
     safety.begin_action(f"phone:{package}", "open")
+    _awake(serial, runner)  # opening was approved: wake the screen and keep it awake
     try:
         adb.launch(serial, package, runner)
         for _ in range(8):
