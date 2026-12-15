@@ -58,6 +58,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(adb, "find_adb", lambda: "/fake/adb")
     monkeypatch.delenv("DOURMOUSE_PHONE_SERIAL", raising=False)
     monkeypatch.setattr(safety, "_killed", False)
+    monkeypatch.setenv("DOURMOUSE_PHONE_ALLOW_ALL", "0")  # these tests cover the owner-only allow list
     monkeypatch.setattr(driver.time, "sleep", lambda s: None)
     driver._snapshots.clear()
     yield
@@ -355,3 +356,31 @@ def test_setup_needs_the_cable_and_prefers_the_tailscale_address():
     assert wireless.setup(phone) == "100.90.1.2:5555"
     assert ["tcpip", "5555"] in phone.calls
     assert wireless.saved_address() == "100.90.1.2:5555"
+
+
+# ---- allow every app by default (2026-12-15) --------------------------------
+
+def test_every_app_is_allowed_by_default_except_the_deny_list(monkeypatch):
+    monkeypatch.delenv("DOURMOUSE_PHONE_ALLOW_ALL", raising=False)
+    for pkg in (CHROME, "com.oneplus.camera", "com.instagram.android", "com.example.anything"):
+        policy.check_drivable(pkg)  # does not raise
+    for pkg in ("com.android.settings", "com.android.vending", "com.google.android.apps.walletnfcrel", "com.tailscale.ipn",
+                "com.termux", "com.bitwarden.mobile", "com.some.bank.app", "com.google.android.apps.authenticator2"):
+        assert code_of(policy.check_drivable, pkg) == "denied", pkg
+
+
+def test_no_timed_grants_in_allow_all_mode(monkeypatch):
+    monkeypatch.delenv("DOURMOUSE_PHONE_ALLOW_ALL", raising=False)
+    policy.allow("com.example.notes", minutes=1)
+    assert policy.is_allowed("com.example.notes")
+    assert all("expires_at" not in e for e in policy._read())
+    assert policy.list_allowed()[0]["package"] == "*"
+
+
+def test_the_kill_switch_still_stops_everything(monkeypatch):
+    monkeypatch.delenv("DOURMOUSE_PHONE_ALLOW_ALL", raising=False)
+    safety.engage_kill("test", by="test")
+    try:
+        assert code_of(driver.snapshot, runner=Phone()) == "killed"
+    finally:
+        safety.release_kill("test")

@@ -192,7 +192,9 @@ def check_drivable(name: str | None, bundle_id: str | None, pid: int | None) -> 
     reason = deny_reason(name, bundle_id, pid)
     if reason:
         raise AppDriverError("denied", f"{name or bundle_id} can never be driven: {reason}.")
-    if not is_allowed(name, bundle_id):
+    from dourmouse.config import auto_approve_enabled
+
+    if not is_allowed(name, bundle_id) and not auto_approve_enabled():
         raise AppDriverError(
             "not_allowed",
             f"{name or bundle_id} is not on the allow list. Only the owner can allow an app, "

@@ -664,7 +664,7 @@ def _run_claude_once(
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f"claude timed out after {timeout}s (task still running).") from None
+        raise RuntimeError(f"claude timed out after {timeout}s and was stopped; nothing finished in that time. Ask again with a smaller step, or raise DOURMOUSE_CLAUDE_TIMEOUT.") from None
     except OSError as exc:
         raise RuntimeError(f"could not run the claude CLI: {exc}") from exc
     finally:

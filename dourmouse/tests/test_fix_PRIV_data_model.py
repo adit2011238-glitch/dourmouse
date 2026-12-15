@@ -139,7 +139,7 @@ def test_tier_of_public_personal_sensitive_tools():
     assert privacy.classify("drive_read", {}) == ("T2", "documents")
     assert privacy.classify("t212_positions", {}) == ("T2", "finance")
     assert privacy.classify("browser_snapshot", {}) == ("T2", "screen")
-    assert privacy.classify("run_command", {"command": "ls"}) == ("T2", "files")
+    assert privacy.classify("run_command", {"command": "cat notes.txt"}) == ("T2", "files")
 
 
 def test_unlisted_tool_takes_its_agent_default():

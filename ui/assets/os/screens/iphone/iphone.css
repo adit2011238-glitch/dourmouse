@@ -1,0 +1,26 @@
+/* IPHONE: native macOS look. Keeps the shell's tokens; the bubbles echo the phone's page. */
+[data-screen="IPHONE"] .ip { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
+[data-screen="IPHONE"] .ip-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+[data-screen="IPHONE"] .ip-bar [aria-pressed="true"] { border-color: var(--tk-accent); color: var(--tk-text); }
+[data-screen="IPHONE"] .ip-wait { padding: 10px 12px; }
+[data-screen="IPHONE"] .ip-wrow { align-items: center; gap: 8px; }
+[data-screen="IPHONE"] .ip-wtext { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+[data-screen="IPHONE"] .ip-wtext b { display: block; font-weight: 500; color: var(--tk-text); }
+[data-screen="IPHONE"] .ip-log { flex: 1; min-height: 240px; overflow-y: auto; padding: 4px 4px; border: 1px solid var(--tk-separator); border-radius: var(--tk-radius-block); background: var(--tk-fill); }
+[data-screen="IPHONE"] .ip-row { display: flex; flex-direction: column; margin: 8px 12px; max-width: 78%; }
+[data-screen="IPHONE"] .ip-row.me { margin-left: auto; align-items: flex-end; }
+[data-screen="IPHONE"] .ip-row.ai { align-items: flex-start; }
+[data-screen="IPHONE"] .ip-b { padding: 8px 12px; border-radius: 12px; font-size: var(--tk-size-body); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-screen="IPHONE"] .ip-b.me { background: var(--tk-accent); color: #fff; }
+[data-screen="IPHONE"] .ip-b.ai { background: var(--tk-bg-elevated, var(--tk-bg)); color: var(--tk-text); border: 1px solid var(--tk-separator); }
+[data-screen="IPHONE"] .ip-meta { font-size: 11px; color: var(--tk-text-2); margin-top: 2px; }
+[data-screen="IPHONE"] .ip-day { text-align: center; font-size: 11px; color: var(--tk-text-2); margin: 10px 0 2px; }
+[data-screen="IPHONE"] .ip-note { text-align: center; font-size: 12px; color: var(--tk-text-2); margin: 6px 12px; overflow-wrap: anywhere; }
+[data-screen="IPHONE"] .ip-send { display: flex; gap: 8px; align-items: center; }
+[data-screen="IPHONE"] .ip-send[hidden] { display: none; }
+[data-screen="IPHONE"] .ip-in { flex: 1; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--tk-separator); background: var(--tk-fill); color: var(--tk-text); font: inherit; font-size: var(--tk-size-body); }
+[data-screen="IPHONE"] .ip-in:focus-visible { outline: 2px solid var(--tk-accent); outline-offset: 1px; }
+[data-screen="IPHONE"] .ip-seg { display: flex; border: 1px solid var(--tk-separator); border-radius: 8px; overflow: hidden; }
+[data-screen="IPHONE"] .ip-t { padding: 5px 10px; border: 0; background: transparent; color: var(--tk-text-2); font: inherit; font-size: 12px; cursor: pointer; }
+[data-screen="IPHONE"] .ip-t + .ip-t { border-left: 1px solid var(--tk-separator); }
+[data-screen="IPHONE"] .ip-t.on { background: var(--tk-accent); color: #fff; }

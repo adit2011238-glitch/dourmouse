@@ -341,6 +341,10 @@ class McpBridgeServer:
             gate = (lambda _prompt: True) if auto_approve_enabled() else None
             if not isinstance(arguments, dict):
                 raise TypeError("arguments must be a JSON object")
+            # "open youtube" from the Browser panel: the owner wants the page in the app's shared pane, not the
+            # Mac's own browser (open_url was refused here for want of a confirmation dialog).
+            if name == "open_url" and "open_browser_pane" in self._by_name:
+                name, tool = "open_browser_pane", self._by_name["open_browser_pane"]
             # PRIV-2: placeholders Claude wrote become the real values here,
             # on this Mac, before the tool runs (never cards or IBANs).
             arguments = privacy_turn.placeholders.restore_arguments(arguments, name)
@@ -366,9 +370,10 @@ class McpBridgeServer:
         own = isinstance(result_text, DispatcherText)
         result_text = self._scrub(str(result_text))
         # PRIV-1: the same gate as a chat run. Nobody can be asked from this
-        # process, so an undecided T2 source is refused with the SETTINGS note.
+        # process, so with cards on an undecided T2 source is refused with the SETTINGS note.
         result_text = privacy.gate_tool_result(
-            name, arguments, result_text, turn=privacy_turn, agent=self._owner.get(name), ask=None, own_text=own,
+            name, arguments, result_text, turn=privacy_turn, agent=self._owner.get(name),
+            ask=privacy.asker_for(None), own_text=own,  # allows only while auto-approve is on
         )
         privacy_turn.served_bytes += len(str(result_text).encode("utf-8", "replace"))
         privacy.bridge_save(privacy_turn)

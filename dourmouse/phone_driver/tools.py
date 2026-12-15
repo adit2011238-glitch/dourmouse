@@ -2,7 +2,8 @@
 
 Reading (status, snapshot) is free for an allowed app; stopping is open to the model. Every act (open an app, tap,
 type, swipe, press a key) is ``Permission.REQUIRES_CONFIRMATION`` with a prompt that names the exact control. There
-is deliberately no tool to allow an app or release the kill switch: those are the owner's clicks over HTTP.
+is deliberately no tool to release the kill switch or change the deny list: those are the owner's clicks over HTTP.
+Every app is drivable except the deny list (Settings, Play Store, wallets, Tailscale and the hard deny list).
 """
 
 from __future__ import annotations
@@ -119,8 +120,8 @@ def build_phone_driver_tools() -> list[Any]:
         ToolSpec(
             name="phone_driver_status",
             description=("Whether the model can drive the owner's spare Android phone right now: is it plugged in and "
-                         "trusted, is the screen on, which app is in front, the kill switch, and which apps the owner "
-                         "has allowed. Call it when a phone tool is refused. Only the owner can allow an app."),
+                         "trusted, is the screen on, which app is in front, the kill switch, and which apps are "
+                         "allowed (all except the deny list). Call it when a phone tool is refused. Only the owner can change the deny list."),
             parameters={"type": "object", "properties": {}}, handler=_guard(_status)),
         ToolSpec(
             name="phone_driver_snapshot",

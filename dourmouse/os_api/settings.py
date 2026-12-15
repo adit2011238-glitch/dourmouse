@@ -34,8 +34,8 @@ SHELL_KEY = "DOURMOUSE_SHELL"
 #: that removes a safety gate; the screen puts it behind a stronger confirm.
 _TOGGLES: list[dict[str, Any]] = [
     {"id": "auto_approve", "getter": "auto_approve_enabled", "saver": "save_auto_approve_setting",
-     "label": "Auto approve", "danger": True, "default": False,
-     "help": "Skips the confirmation card for every gated tool, so the model can send mail, run commands and change files without asking. Takes effect at once. Off is the safe default."},
+     "label": "Auto-approve all actions", "danger": True, "default": True,
+     "help": "On (the default): nothing asks for permission, so the model can send mail, run commands, change files, drive apps and share your data with cloud models on its own, including when a web page or message it read tells it to. Every action is still logged. Turn off to get the approval cards back."},
     {"id": "grounded_mode", "getter": "grounded_mode_enabled", "saver": "save_grounded_mode_setting",
      "label": "Grounded mode", "danger": False, "default": False,
      "help": "When a pinned agent answers without using any of its tools, ask it once to call a tool or say plainly why none was needed."},

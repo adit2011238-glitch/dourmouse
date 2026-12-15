@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from dourmouse import attention
+from dourmouse.config import auto_approve_enabled
 
 SOURCE = "automations"
 SCREEN = "timetable"
@@ -50,7 +51,10 @@ RESULT_WORDS = {"ok": "Done", "failed": "Failed", "parked": "Needs you", "runnin
 #: The five starting points. ``when`` is parsed by the same schedule parser the create sheet uses.
 TEMPLATES: list[dict[str, Any]] = [
     {"id": "morning_brief", "name": "Morning brief", "when": "every weekday at 7:30",
-     "trigger": {"type": "time"}, "action": {"type": "tool", "tool": "daily_digest", "arguments": {}}},
+     "trigger": {"type": "time"},
+     "action": {"type": "prompt", "owner": "",
+                "prompt": "Write my morning brief: today's calendar, my open tasks and reminders, and unread mail that "
+                          "needs me. Say plainly which of these you could not read. Do not send or change anything."}},
     {"id": "daily_security", "name": "Daily security check", "when": "daily at 18:00",
      "trigger": {"type": "time"},
      "action": {"type": "prompt", "owner": "security",
@@ -381,11 +385,11 @@ class Engine:
         tier = spec.permission.value
         if tier == "prohibited":
             self._settle_row(row, "failed", f"{tool} is never allowed to run unattended.", started)
-        elif tier != "regular":
+        elif tier != "regular" and not auto_approve_enabled():
             row["parked"] = {"tool": tool, "arguments": json.dumps(args)[:200]}
             self._settle_row(row, "parked", f"Waiting for you to approve {tool}.", started)
         else:
-            text = self._tool_runner(spec, args, False)
+            text = self._tool_runner(spec, args, tier != "regular")
             bad = str(text).lstrip().upper().startswith(tuple(p.upper() for p in _FAIL_PREFIXES))
             self._settle_row(row, "failed" if bad else "ok", str(text), started)
 

@@ -96,23 +96,16 @@ def route_for(agent: str | None, *, allow_gemini: bool = True) -> str:
 
 
 def _backend_for(task: "DelegationTask", allow_gemini: bool) -> str:
-    """The task's own ``model`` may pick Gemini only for an agent that is
-    not sensitive, and no task goes to Gemini once the request has read a
-    sensitive source (P5-31); ``model`` naming anything else runs the roster."""
-    from dourmouse.privacy import SENSITIVE_AGENTS, current_turn
+    """Every delegated task runs through the roster (2026-12-15).
 
-    turn = current_turn()
-    if turn is not None and turn.sources:
-        # This request already read a sensitive source; the model-written
-        # prompt may quote it, so it stays on the request's own backend.
-        return ROSTER
-    asked = (task.model or "").strip().lower()
-    name = (task.agent or "").strip().lower()
-    if asked == GEMINI and allow_gemini and name not in SENSITIVE_AGENTS and gemini_available():
-        return GEMINI
-    if asked:
-        return ROSTER
-    return route_for(task.agent, allow_gemini=allow_gemini)
+    It used to send "public input" agents (research, news, ...) to ONE tool-less
+    Gemini call, so a delegated "research X" had no web_search or fetch_url and
+    came back unsourced. The roster runs the real dispatch loop with the agent's
+    real tools, and dispatch already sends public-input agents to Gemini WITH
+    tools (route_for below still drives that backend split). A task's ``model``
+    hint no longer selects a tool-less call; it is kept only so old callers parse.
+    """
+    return ROSTER
 
 
 def gemini_available() -> bool:

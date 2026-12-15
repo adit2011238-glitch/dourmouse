@@ -32,6 +32,13 @@ def _workspace_isolated(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _approval_cards_on(monkeypatch):
+    """The app ships with auto-approve on (owner's choice, 2026-12-14). The tests keep the unsaved default off so
+    every gate is still exercised; test_daily_use_fixes.py covers the shipped default."""
+    monkeypatch.setenv("DOURMOUSE_AUTO_APPROVE_DEFAULT", "0")
+
+
+@pytest.fixture(autouse=True)
 def _neuro_off(monkeypatch):
     """v5.6: keep the neural orchestrator hermetic.
 

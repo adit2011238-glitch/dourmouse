@@ -289,7 +289,7 @@ export default {
       const reply = el('div', 'hm-reply');
       if (turn && turn.reply) setHtml(reply, md(turn.reply));
       else if (turn && turn.status === 'error') reply.append(el('span', 'hm-err', turn.error || 'The request failed.'));
-      else reply.append(el('span', 'hm-muted', 'Working'));
+      else reply.append(el('span', 'hm-muted', turn && turn.status === 'stopped' ? 'Stopped' : 'Working'));
       box.append(reply);
       if (turn && turn.status === 'error' && turn.reply) box.append(el('div', 'hm-err', turn.error));
       const aprs = el('div', 'hm-approvals');

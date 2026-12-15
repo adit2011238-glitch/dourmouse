@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Dourmouse">
+<meta name="color-scheme" content="light dark">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<title>Dourmouse</title>
+<style>
+  :root { --bg:#f2f2f7; --card:#fff; --line:#d1d1d6; --text:#000; --dim:#6c6c70; --accent:#007aff; --ok:#34c759; --bad:#ff3b30; --warn:#ff9500; --fill:#e5e5ea; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --card:#1c1c1e; --line:#38383a; --text:#fff; --dim:#98989f; --accent:#0a84ff; --ok:#30d158; --bad:#ff453a; --warn:#ff9f0a; --fill:#2c2c2e; } }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:17px/1.35 -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  body { display:flex; flex-direction:column; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .hidden { display:none !important; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:10px 16px 6px; }
+  header h1 { margin:0; font-size:22px; font-weight:700; }
+  header button { background:none; border:0; color:var(--accent); font:inherit; padding:6px 0; }
+  .group { background:var(--card); border-radius:10px; margin:8px 16px; overflow:hidden; }
+  .group h2 { margin:0; padding:10px 16px 4px; font-size:13px; font-weight:400; color:var(--dim); text-transform:uppercase; }
+  .row { padding:11px 16px; border-top:.5px solid var(--line); }
+  .row:first-child { border-top:0; }
+  .note { color:var(--dim); font-size:14px; }
+  .bad { color:var(--bad); }
+  input { width:100%; border:0; background:var(--fill); color:var(--text); border-radius:10px; padding:12px; font-size:17px; margin:4px 0; }
+  button.main { width:100%; border:0; border-radius:10px; background:var(--accent); color:#fff; font:inherit; font-weight:600; padding:13px; margin:6px 0; }
+  button.main:disabled { opacity:.5; }
+  button.plain { border:0; background:var(--fill); color:var(--accent); border-radius:10px; font:inherit; padding:11px 14px; }
+  button.go { background:var(--ok); color:#fff; }
+  button.stop { background:var(--bad); color:#fff; }
+  .split { display:flex; gap:8px; } .split > * { flex:1; }
+  #lock, #pair { margin-top:12vh; }
+  #app { display:flex; flex-direction:column; flex:1; min-height:0; }
+  #log { flex:1; overflow-y:auto; padding:4px 16px; }
+  .msg { margin:8px 0; padding:10px 12px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; max-width:88%; }
+  .me { background:var(--accent); color:#fff; margin-left:auto; }
+  .ai { background:var(--card); }
+  .src { display:block; font-size:11px; opacity:.7; margin-top:3px; }
+  .noteline { text-align:center; color:var(--dim); font-size:13px; margin:6px 0; }
+  .segs { display:flex; margin:6px 16px; background:var(--fill); border-radius:9px; padding:2px; }
+  .segs button { flex:1; border:0; background:none; color:var(--text); font:inherit; font-size:14px; padding:6px; border-radius:7px; }
+  .segs button.on { background:var(--card); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+  #bar { display:flex; gap:8px; padding:8px 16px; align-items:center; }
+  #bar input { flex:1; margin:0; }
+  #mic.rec { background:var(--bad); color:#fff; }
+  #waiting .row b { display:block; }
+  video { width:100%; border-radius:10px; background:#000; }
+</style>
+</head>
+<body>
+
+<section id="pair" class="hidden">
+  <div class="group">
+    <h2>Pair this iPhone</h2>
+    <div class="row">
+      <div class="note">On the Mac, start pairing in Dourmouse. It shows a 9 digit code. Type it here.</div>
+      <input id="code" inputmode="numeric" autocomplete="off" placeholder="Code">
+      <input id="name" autocomplete="off" placeholder="Name" value="iPhone 16">
+      <button id="pairBtn" class="main">Pair</button>
+      <div id="pairMsg" class="note"></div>
+    </div>
+  </div>
+</section>
+
+<section id="lock" class="hidden">
+  <div class="group">
+    <h2 id="lockTitle">Locked</h2>
+    <div class="row">
+      <div id="lockNote" class="note">Face ID is needed to open Dourmouse.</div>
+      <button id="unlockBtn" class="main">Unlock with Face ID</button>
+      <div id="lockMsg" class="note"></div>
+    </div>
+  </div>
+</section>
+
+<section id="app" class="hidden">
+  <header><h1>Dourmouse</h1><button id="lockNow">Lock</button></header>
+  <div class="segs" id="target">
+    <button data-t="">Both</button><button data-t="Mac">Mac</button><button data-t="OnePlus">OnePlus</button>
+  </div>
+  <div id="waiting" class="group hidden"><h2>Waiting for you</h2><div id="waitList"></div></div>
+  <div id="log"></div>
+  <div id="cam" class="group hidden"><div class="row"><video id="video" playsinline muted></video>
+    <div class="split" style="margin-top:8px"><button id="snap" class="plain">Look</button><button id="camClose" class="plain">Close</button></div></div></div>
+  <div id="bar">
+    <button id="mic" class="plain">Talk</button>
+    <input id="text" placeholder="Ask Dourmouse" enterkeyhint="send">
+    <button id="eyes" class="plain">Camera</button>
+  </div>
+  <div class="split" style="padding:0 16px 8px">
+    <button id="stopAll" class="plain bad">Stop everything</button>
+    <button id="unpair" class="plain bad">Unpair</button>
+  </div>
+</section>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'dm_iphone_token', DEV = 'dm_iphone_device', CRED = 'dm_iphone_cred', UNL = 'dm_iphone_unlock';
+let token = localStorage.getItem(KEY) || '', deviceId = localStorage.getItem(DEV) || '';
+let unlock = sessionStorage.getItem(UNL) || '', target = '', busy = false, stream = null, rec = null, chunks = [];
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const JSONH = { 'Content-Type': 'application/json' };
+
+function log(cls, text) {
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+  $('log').appendChild(d); $('log').scrollTop = $('log').scrollHeight; return d;
+}
+class Locked extends Error {}
+async function api(path, opts = {}, gated = true) {
+  const headers = Object.assign({}, opts.headers || {}, { Authorization: 'Device ' + token });
+  if (gated && unlock) headers['X-Unlock'] = unlock;
+  const r = await fetch(path, Object.assign({}, opts, { headers }));
+  if (r.status === 401 && gated) { await lockedOrUnpaired(); throw new Locked('locked'); }
+  return r;
+}
+function post(path, body, gated = true) { return api(path, { method: 'POST', headers: JSONH, body: JSON.stringify(body || {}) }, gated); }
+function forget() { token = ''; unlock = ''; localStorage.clear(); sessionStorage.clear(); route(); }
+async function lockedOrUnpaired() {
+  unlock = ''; sessionStorage.removeItem(UNL);
+  const r = await api('/api/phone/me', {}, false);
+  if (r.status === 401) forget(); else route(true);
+}
+
+/* ---- which screen ---- */
+function route(locked) {
+  const ready = !!token, open = ready && !!unlock && !locked;
+  $('pair').classList.toggle('hidden', ready);
+  $('lock').classList.toggle('hidden', !ready || open);
+  $('app').classList.toggle('hidden', !open);
+  if (ready && !open) setupLockText();
+  if (open) { refreshWaiting(); }
+}
+async function setupLockText() {
+  try {
+    const j = await (await api('/api/phone/me', {}, false)).json();
+    const has = j.device && j.device.passkey;
+    $('lockTitle').textContent = has ? 'Locked' : 'Turn on Face ID';
+    $('lockNote').textContent = has ? 'Face ID is needed to open Dourmouse.' : 'This iPhone has no Face ID lock yet. Turn it on to continue.';
+    $('unlockBtn').textContent = has ? 'Unlock with Face ID' : 'Turn on Face ID';
+    $('unlockBtn').dataset.mode = has ? 'login' : 'register';
+    if (!window.isSecureContext) $('lockMsg').textContent = 'Open Dourmouse at its https address (the tailscale serve name), not an IP address. Face ID and the microphone need it.';
+  } catch (e) { $('lockMsg').textContent = 'Could not reach Dourmouse. Is Tailscale on?'; }
+}
+
+/* ---- pairing ---- */
+$('pairBtn').onclick = async () => {
+  $('pairMsg').textContent = 'Pairing...';
+  try {
+    const r = await fetch('/api/phone/pair/finish', { method: 'POST', headers: JSONH, body: JSON.stringify({ code: $('code').value, name: $('name').value }) });
+    const j = await r.json();
+    if (!r.ok || !j.token) { $('pairMsg').textContent = j.error || 'Pairing failed.'; return; }
+    token = j.token; deviceId = j.device_id; localStorage.setItem(KEY, token); localStorage.setItem(DEV, deviceId);
+    $('code').value = ''; route();
+  } catch (e) { $('pairMsg').textContent = 'Could not reach Dourmouse: ' + e.message; }
+};
+
+/* ---- Face ID (passkey) ---- */
+$('unlockBtn').onclick = async () => {
+  $('lockMsg').textContent = '';
+  try {
+    if ($('unlockBtn').dataset.mode === 'register') await registerPasskey();
+    await loginPasskey();
+    route();
+  } catch (e) { $('lockMsg').textContent = e.name === 'NotAllowedError' ? 'Face ID was cancelled.' : (e.message || 'Face ID failed.'); }
+};
+async function begin(purpose) {
+  const j = await (await post('/api/phone/passkey/begin', { purpose }, false)).json();
+  if (!j.ok) throw new Error(j.error || 'Face ID is not available.');
+  return j;
+}
+async function registerPasskey() {
+  const b = await begin('register');
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: unb64u(b.challenge), rp: { id: b.rp_id, name: 'Dourmouse' },
+    user: { id: new TextEncoder().encode(b.user_id), name: 'iPhone', displayName: 'iPhone' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+    attestation: 'none', timeout: 60000 } });
+  const r = await post('/api/phone/passkey/register', { client_data_json: b64u(cred.response.clientDataJSON), attestation_object: b64u(cred.response.attestationObject) }, false);
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Could not save Face ID.');
+  localStorage.setItem(CRED, b64u(cred.rawId));
+}
+async function loginPasskey() {
+  const b = await begin('login');
+  const a = await navigator.credentials.get({ publicKey: { challenge: unb64u(b.challenge), rpId: b.rp_id, timeout: 60000,
+    userVerification: 'required', allowCredentials: [{ type: 'public-key', id: unb64u(b.credential_id) }] } });
+  const r = await post('/api/phone/passkey/login', { credential_id: b64u(a.rawId), client_data_json: b64u(a.response.clientDataJSON),
+    authenticator_data: b64u(a.response.authenticatorData), signature: b64u(a.response.signature) }, false);
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Face ID could not be verified.');
+  unlock = j.unlock; sessionStorage.setItem(UNL, unlock);
+}
+$('lockNow').onclick = async () => { try { await post('/api/phone/lock', {}, false); } catch (_) {} unlock = ''; sessionStorage.removeItem(UNL); route(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { if (unlock) refreshWaiting(); else route(); } });
+
+/* ---- device hint: Both, Mac or OnePlus ---- */
+document.querySelectorAll('#target button').forEach(b => b.onclick = () => {
+  target = b.dataset.t; document.querySelectorAll('#target button').forEach(x => x.classList.toggle('on', x === b));
+});
+document.querySelector('#target button').classList.add('on');
+const hinted = text => !target ? text : `(Use the ${target} for this.) ${text}`;
+
+/* ---- waiting for you: approvals that stay on screen ---- */
+const waiting = new Map();
+function showWaiting() {
+  $('waiting').classList.toggle('hidden', !waiting.size);
+  const list = $('waitList'); list.innerHTML = '';
+  waiting.forEach((e, id) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const t = document.createElement('b'); t.textContent = e.prompt || 'Dourmouse wants to do something.';
+    const n = document.createElement('div'); n.className = 'note'; n.textContent = e.risk ? e.risk + ' risk' : '';
+    const buttons = document.createElement('div'); buttons.className = 'split'; buttons.style.marginTop = '8px';
+    const yes = Object.assign(document.createElement('button'), { className: 'plain go', textContent: 'Approve' });
+    const no = Object.assign(document.createElement('button'), { className: 'plain bad', textContent: 'Deny' });
+    const answer = async approved => {
+      yes.disabled = no.disabled = true;
+      try { await post('/api/confirm', { id, approved, tab_id: e.tab_id || 'iphone-' + deviceId }); waiting.delete(id); showWaiting(); }
+      catch (_) { yes.disabled = no.disabled = false; }
+    };
+    yes.onclick = () => answer(true); no.onclick = () => answer(false);
+    buttons.append(yes, no); row.append(t, n, buttons); list.appendChild(row);
+  });
+}
+async function refreshWaiting() {
+  try {
+    const j = await (await api('/api/os/today')).json();
+    const seen = new Set();
+    (j.needs_you || []).forEach(n => { if (n.id && n.kind === 'approval') { seen.add(n.id); if (!waiting.has(n.id)) waiting.set(n.id, { prompt: n.title || n.note, risk: n.risk }); } });
+  } catch (_) {}
+  showWaiting();
+}
+setInterval(() => { if (unlock && !document.hidden) refreshWaiting(); }, 15000);
+
+
+/* ---- the shared conversation: what the Mac's iPhone tab holds, laptop-typed turns included ---- */
+const shown = new Map(); let seen = 0, syncing = false, fast = 0;
+function paintEntry(e) {
+  let node = shown.get(e.id);
+  if (e.role === 'approval') { if (e.at * 1000 > Date.now() - 600000 && !waiting.has(e.approval)) waiting.set(e.approval, { prompt: e.text, risk: e.risk, tab_id: 'iphone-' + deviceId }); return; }
+  if (e.role === 'answer') { waiting.delete(e.approval); return; }
+  const mine = e.role === 'me';
+  if (!node) { node = log(mine ? 'me' : 'ai', ''); node.dataset.id = e.id; shown.set(e.id, node); }
+  node.textContent = (e.text || '') + (e.live && !mine ? ' …' : '');
+  const bits = [mine && e.target && e.target !== 'Both' ? e.target : '', mine && e.via === 'Mac' ? 'from Mac' : ''].filter(Boolean);
+  if (bits.length) { const s = document.createElement('span'); s.className = 'src'; s.textContent = bits.join(' · '); node.appendChild(s); }
+}
+async function syncChat() {
+  if (!unlock || syncing || document.hidden) return;
+  syncing = true;
+  try {
+    const j = await (await api('/api/phone/transcript?since=' + seen)).json();
+    if (!j.ok) return;
+    if (j.rev < seen) { seen = 0; shown.clear(); $('log').innerHTML = ''; return; }  // history was reset on the Mac
+    j.entries.forEach(paintEntry);
+    if (j.entries.length) { seen = j.rev; showWaiting(); $('log').scrollTop = $('log').scrollHeight; }
+    if (j.entries.some(e => e.live)) fast = Date.now() + 30000;
+  } catch (_) {} finally { syncing = false; }
+}
+(function loop() { syncChat(); setTimeout(loop, busy || Date.now() < fast ? 700 : 2000); })();
+
+/* ---- asking ---- */
+async function ask(prompt) {
+  if (busy || !prompt.trim()) return;
+  busy = true; let text = '';
+  try {
+    const r = await post('/api/chat', { prompt: hinted(prompt), voice: true, tab_id: 'iphone-' + deviceId, screen: 'HOME' });
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let i;
+      while ((i = buf.indexOf('\n')) !== -1) {
+        const raw = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!raw.startsWith('data:')) continue;
+        let e; try { e = JSON.parse(raw.slice(5).trim()); } catch (_) { continue; }
+        if (e.type === 'assistant_delta' && e.text) text += e.text;
+        else if (e.type === 'assistant_text' && e.text) text = e.text;
+        else if (e.type === 'confirmation_requested') { waiting.set(e.id, e); showWaiting(); if (navigator.vibrate) navigator.vibrate([120, 60, 120]); }
+      }
+    }
+    await syncChat();  // the Mac kept this turn; the page shows its copy, so nothing is drawn twice
+    if (!text) log('ai', 'No answer came back.');
+  } catch (e) { log('ai', e instanceof Locked ? 'Locked. Unlock with Face ID and ask again.' : 'Could not reach Dourmouse: ' + e.message); }
+  finally { busy = false; }
+}
+$('text').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = $('text').value; $('text').value = ''; ask(v); } });
+$('stopAll').onclick = () => ask('Stop everything you are doing right now.');
+$('unpair').onclick = async () => {
+  if (!confirm('Unpair this iPhone?')) return;
+  try { await post('/api/phone/unpair', {}, false); } catch (_) {}
+  forget();
+};
+
+/* ---- voice ---- */
+$('mic').onclick = async () => {
+  if (rec && rec.state === 'recording') { rec.stop(); return; }
+  if (!window.isSecureContext || !navigator.mediaDevices) { log('ai', 'The microphone needs the https address.'); return; }
+  try {
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+    chunks = []; rec = new MediaRecorder(mic, mime ? { mimeType: mime } : undefined);
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      mic.getTracks().forEach(t => t.stop()); $('mic').textContent = 'Talk'; $('mic').classList.remove('rec');
+      try {
+        const j = await (await api('/api/speech', { method: 'POST', body: new Blob(chunks, { type: rec.mimeType || 'audio/mp4' }) })).json();
+        if (j.text) ask(j.text); else log('ai', j.error || 'I did not catch that.');
+      } catch (e) { if (!(e instanceof Locked)) log('ai', e.message); }
+    };
+    rec.start(); $('mic').textContent = 'Send'; $('mic').classList.add('rec');
+  } catch (e) { log('ai', 'Could not open the microphone: ' + e.message); }
+};
+
+/* ---- camera eyes ---- */
+$('eyes').onclick = async () => {
+  if (!window.isSecureContext || !navigator.mediaDevices) { log('ai', 'The camera needs the https address.'); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    $('video').srcObject = stream; await $('video').play(); $('cam').classList.remove('hidden');
+  } catch (e) { log('ai', 'Could not open the camera: ' + e.message); }
+};
+function closeCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; $('cam').classList.add('hidden'); }
+$('camClose').onclick = closeCam;
+$('snap').onclick = async () => {
+  const v = $('video'), c = document.createElement('canvas'), s = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+  c.width = v.videoWidth * s; c.height = v.videoHeight * s; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  const photo_b64 = c.toDataURL('image/jpeg', 0.8).split(',')[1]; closeCam();
+  const q = $('text').value.trim() || 'What is this?'; $('text').value = ''; log('me', q); const bubble = log('ai', '...');
+  try { const j = await (await post('/api/phone/look', { photo_b64, question: q })).json(); bubble.textContent = j.answer || j.error || 'No answer.'; }
+  catch (e) { bubble.textContent = e instanceof Locked ? 'Locked. Unlock and try again.' : e.message; }
+};
+
+route();
+</script>
+</body>
+</html>

@@ -128,6 +128,12 @@ def _new_session_name() -> str:
     return f"session_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}.jsonl"
 
 
+def tab_session_file(tab_id: str) -> Path:
+    """The one ledger of a tab's conversation, the same after a restart."""
+    digest = hashlib.sha256(tab_id.encode("utf-8", "replace")).hexdigest()[:20]
+    return _default_sessions_dir() / f"session_tab_{digest}.jsonl"
+
+
 def most_recent_session_file(sessions_dir: Path | None = None) -> Path | None:
     """The most recently written ``session_*.jsonl`` ledger, or None when
     none exist yet (a genuinely fresh workspace, or the directory was wiped).
@@ -147,7 +153,8 @@ def most_recent_session_file(sessions_dir: Path | None = None) -> Path | None:
     all, so sorting by name would silently misorder or skip those.
     """
     d = sessions_dir or _default_sessions_dir()
-    candidates = [p for p in d.glob("session_*.jsonl") if p.is_file()]
+    # A tab's own ledger (tab_session_file) is never the default conversation.
+    candidates = [p for p in d.glob("session_*.jsonl") if p.is_file() and not p.name.startswith("session_tab_")]
     if not candidates:
         return None
     return max(candidates, key=lambda p: p.stat().st_mtime)

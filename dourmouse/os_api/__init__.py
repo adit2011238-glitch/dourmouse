@@ -38,6 +38,7 @@ class Request:
     query: Mapping[str, list[str]] = field(default_factory=dict)
     body: dict[str, Any] = field(default_factory=dict)
     user: str | None = None
+    host: str = ""  # the Host header, so a route can know which address the caller used
 
     def arg(self, name: str, default: str = "") -> str:
         values = self.query.get(name) or []

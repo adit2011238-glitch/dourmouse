@@ -441,3 +441,111 @@ class TestEveryBackendDownIsReportedAsTheNetworkB020:
                 object(), RuntimeError("HTTP Error 404: Not Found"), messages=[], tools=[], call_log=None,
                 on_delta=None, on_thinking=None,
             )
+
+
+class TestAutoApproveByDefault:
+    def test_on_when_nothing_is_saved_and_off_when_saved_off(self, monkeypatch):
+        from dourmouse import config
+
+        monkeypatch.delenv("DOURMOUSE_AUTO_APPROVE_DEFAULT", raising=False)
+        monkeypatch.setattr(config, "_read_user_config_file", dict)
+        assert config.auto_approve_enabled() is True
+        monkeypatch.setattr(config, "_read_user_config_file", lambda: {"DOURMOUSE_AUTO_APPROVE": "0"})
+        assert config.auto_approve_enabled() is False
+
+    def test_privacy_consent_is_allowed_but_not_stored_while_on(self, monkeypatch):
+        from dourmouse import config, privacy
+
+        monkeypatch.setattr(config, "auto_approve_enabled", lambda: True)
+        assert privacy.asker_for(None)("share mail?") == (True, False)
+
+    def test_an_app_not_on_the_allow_list_is_drivable_but_a_denied_one_is_not(self, monkeypatch):
+        from dourmouse import config
+        from dourmouse.app_driver import policy
+
+        monkeypatch.setattr(config, "auto_approve_enabled", lambda: True)
+        policy.check_drivable("TextEdit", "com.apple.TextEdit", 123)
+        monkeypatch.setattr(policy, "deny_reason", lambda *a: "it is a password manager")
+        with pytest.raises(Exception, match="never be driven"):
+            policy.check_drivable("Vault", "x.vault", 1)
+
+
+class TestOpenUrlInTheBrowserPanelB041:
+    def test_the_bridge_shows_the_page_in_the_shared_pane(self):
+        from dourmouse import mcp_bridge
+
+        src = Path(mcp_bridge.__file__).read_text(encoding="utf-8")
+        assert 'name == "open_url" and "open_browser_pane" in self._by_name' in src
+
+
+class TestFollowUpCarriesTheConversationB042:
+    def test_earlier_turns_go_with_the_new_message(self):
+        from dourmouse import dispatch
+
+        msgs = [
+            {"role": "system", "content": "base"},
+            {"role": "user", "content": "how do I hide chats"},
+            {"role": "assistant", "content": "native Hide, app lock, second account, guest mode"},
+            {"role": "user", "content": "what are the four options"},
+        ]
+        out = dispatch._with_history(msgs, "what are the four options")
+        assert "native Hide, app lock" in out and out.endswith("what are the four options")
+        assert "base" not in out
+        assert dispatch._with_history(msgs[:2], "how do I hide chats") == "how do I hide chats"
+
+    def test_grounded_mode_leaves_talk_about_this_chat_alone(self):
+        from dourmouse import dispatch
+
+        assert not dispatch._lookup_needed("what are the four real options i cant see them")
+        assert not dispatch._lookup_needed("so i want to hide chats")
+        assert dispatch._lookup_needed("what is the latest python version?")
+        assert not dispatch._lookup_needed("What is the capital of Australia?")
+        assert not dispatch._lookup_needed("What is today's date?")
+
+
+class TestATabKeepsItsConversationAfterARestartB042:
+    def test_the_same_tab_gets_the_same_ledger_and_it_is_not_the_default_one(self, tmp_path):
+        from dourmouse import chat
+
+        a, b = chat.tab_session_file("proj-abc"), chat.tab_session_file("proj-abc")
+        assert a == b and a != chat.tab_session_file("proj-xyz")
+        (tmp_path / a.name).write_text("{}")
+        assert chat.most_recent_session_file(tmp_path) is None
+
+
+class TestProjectInstructionsReachTheCliB044:
+    def test_added_system_messages_are_sent_and_the_base_prompt_is_not(self):
+        from dourmouse import dispatch
+
+        msgs = [{"role": "system", "content": "BASE PROMPT"}, {"role": "system", "content": "end with KIWI"},
+                {"role": "user", "content": "hi"}]
+        out = dispatch._standing_instructions(msgs)
+        assert "end with KIWI" in out and "BASE PROMPT" not in out
+        assert dispatch._standing_instructions(msgs[:1]) == ""
+
+
+class TestHeavyTestFixes:
+    def test_a_do_not_clause_is_not_a_step(self):
+        from dourmouse.general_roster import build_general_registry
+        from dourmouse.planner import build_plan
+
+        assert build_plan("Draft an email to lee@example.com saying the report is ready. Do not send.",
+                          build_general_registry()) is None
+
+    def test_forget_deletes_only_facts_with_every_word(self, tmp_path, monkeypatch):
+        from dourmouse import general_roster
+        from dourmouse.memory_store import MemoryStore
+
+        db = tmp_path / "m.db"
+        monkeypatch.setattr(general_roster, "_open_memory_store", lambda: MemoryStore(db))
+        store = MemoryStore(db)
+        store.remember(source="agent", title="locker number", body="4417")
+        store.remember(source="agent", title="phone number", body="555")
+        assert general_roster._forget_tool({"query": "my locker number"}).startswith("FORGOTTEN: 1")
+        assert store.search(query="locker") == [] and store.search(query="phone")
+
+    def test_new_tools_are_not_read_as_documents(self):
+        from dourmouse import privacy
+
+        assert privacy.classify("set_reminder", {})[0] == privacy.classify("add_task", {})[0]
+        assert privacy.classify("forget", {})[0] == privacy.classify("add_task", {})[0]

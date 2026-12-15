@@ -69,7 +69,7 @@ def test_a13_a_sensitive_agent_runs_on_the_configured_cloud_backend(monkeypatch)
 # P5-31: a model-supplied "model" cannot move a sensitive agent's work
 # --------------------------------------------------------------------------- #
 
-def test_p531_task_model_cannot_send_a_sensitive_agent_to_tool_less_gemini(monkeypatch):
+def test_p531_no_task_goes_to_tool_less_gemini(monkeypatch):
     ran: list[str] = []
     monkeypatch.setattr(md, "gemini_available", lambda: True)
     monkeypatch.setattr(md, "_run_gemini", lambda t, timeout: ran.append("gemini") or md.DelegationResult(t, True, "g"))
@@ -83,7 +83,8 @@ def test_p531_task_model_cannot_send_a_sensitive_agent_to_tool_less_gemini(monke
         turn.sources.add("mail")
         md.delegate([md.DelegationTask(prompt="news today", agent="news", model="gemini")], timeout=5)
         md.delegate([md.DelegationTask(prompt="news today", agent="news")], timeout=5)
-    assert ran == ["roster", "gemini", "gemini", "roster", "roster"]
+    # 2026-12-15: one rule, every task runs the roster (real tools).
+    assert ran == ["roster"] * 5
 
 
 def test_p531_routing_policy(monkeypatch):

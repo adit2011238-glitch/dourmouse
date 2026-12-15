@@ -1131,7 +1131,7 @@ class AttentionQueue:
             self._add("budget_exhausted", str(entry.get("reason") or "tool budget exhausted"), screen)
         elif etype == "done":
             final_text = entry.get("final_text") or ""
-            if "[DOURMOUSE: Grounded Mode was on" in final_text:
+            if "Grounded Mode was on" in final_text:
                 self._add(
                     "ungrounded_answer",
                     "Answered with zero tool calls despite Grounded Mode being on",
@@ -2076,6 +2076,51 @@ def _phone_user(headers: Any, method: str, path: str) -> str | None:
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"})  # noqa: S104 - a comparison set, not a bind call
 # Host-header validation before any value is rendered into the pairing page:
 # hostname / IPv4 / bracketed IPv6 only — rejects header-injection outright.
+
+def _phone_recorder(tab_id: str, prompt: str, via: str):
+    """For a chat turn on an iPhone tab, keep the words, the reply and the approvals asked so the laptop can show them.
+
+    Returns a function fed every event of the turn. For any other tab it does nothing. It never raises: a failure
+    to write the history must not break the chat.
+    """
+    from dourmouse.phone import transcript
+
+    device = transcript.device_of_tab(tab_id)
+    if not device:
+        return lambda _entry: None
+    try:
+        text, target = transcript.split_hint(prompt)
+        transcript.add(device, "me", text, via=via, target=target)
+        state = {"id": "", "text": "", "last": 0.0}
+    except Exception:  # noqa: BLE001
+        return lambda _entry: None
+
+    def record(entry: dict[str, Any]) -> None:
+        try:
+            kind = entry.get("type")
+            if kind == "confirmation_requested":
+                transcript.add(device, "approval", str(entry.get("prompt") or "Dourmouse wants to do something."),
+                               via="Mac", risk=str(entry.get("risk") or ""), approval=str(entry.get("id") or "")[:64])
+            elif kind in ("assistant_delta", "assistant_text", "done"):
+                if kind == "assistant_delta":
+                    state["text"] += str(entry.get("text") or "")
+                elif kind == "assistant_text":
+                    state["text"] = str(entry.get("text") or "")
+                elif not state["text"]:
+                    state["text"] = str(entry.get("final_text") or "")
+                if not state["text"]:
+                    return
+                if not state["id"]:
+                    state["id"] = transcript.add(device, "ai", state["text"], via="Mac", live=True)
+                    state["last"] = time.monotonic()
+                elif kind != "assistant_delta" or time.monotonic() - state["last"] > 0.7:
+                    transcript.update(device, state["id"], state["text"], live=kind == "assistant_delta")
+                    state["last"] = time.monotonic()
+        except Exception:  # noqa: BLE001 - history is a convenience, never a reason to fail a turn
+            pass
+
+    return record
+
 _SAFE_HOST_RE = re.compile(r"^(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:]+\])$")
 
 #: Abandoned Google OAuth flows (user started login, never completed consent)
@@ -2374,6 +2419,24 @@ class _Handler(BaseHTTPRequestHandler):
     # narrow: only these two exceptions, only here, and close_connection is
     # set so the server tears the socket down rather than trying to reuse it.
     # Any other exception still propagates and is still logged loudly.
+    def parse_request(self) -> bool:
+        """After the headers are read: a request that a reverse proxy on this Mac forwarded is not a loopback client.
+
+        ``tailscale serve`` (the https address the iPhone uses) connects from 127.0.0.1 and adds
+        ``Tailscale-User-Login`` / ``X-Forwarded-For``. Without this, every iPhone request would look like the
+        owner's own app and skip the login. A header only ever makes a request stricter: a local program that
+        forges one just loses its loopback exemption.
+        """
+        ok = super().parse_request()
+        self._via_proxy = False
+        if ok and self.client_address and self.client_address[0] in ("127.0.0.1", "::1", "localhost"):
+            forwarded = (self.headers.get("X-Forwarded-For", "") or "").split(",")[0].strip()
+            if forwarded or self.headers.get("Tailscale-User-Login") is not None \
+                    or self.headers.get("X-Forwarded-Host") is not None:
+                self._via_proxy = True
+                self.client_address = (forwarded or "100.100.100.100", self.client_address[1], *self.client_address[2:])
+        return ok
+
     def handle_one_request(self):
         try:
             super().handle_one_request()
@@ -2399,7 +2462,7 @@ class _Handler(BaseHTTPRequestHandler):
         import hmac
 
         token = getattr(self.server, "access_token", "") or ""
-        if not token:
+        if not token and not getattr(self, "_via_proxy", False):
             return True
         host = (self.client_address[0] if self.client_address else "") or ""
         if host in ("127.0.0.1", "::1", "localhost"):
@@ -2412,12 +2475,12 @@ class _Handler(BaseHTTPRequestHandler):
             if phone_access.device_for_request(self.headers, getattr(self, "command", "") or "", path) is not None:
                 return True
         auth = self.headers.get("Authorization", "")
-        if auth.startswith("Bearer ") and hmac.compare_digest(auth[7:].strip().encode("utf-8", "replace"), token.encode("utf-8")):
+        if token and auth.startswith("Bearer ") and hmac.compare_digest(auth[7:].strip().encode("utf-8", "replace"), token.encode("utf-8")):
             return True
         cookie = self.headers.get("Cookie", "")
         for part in cookie.split(";"):
             name, _, value = part.strip().partition("=")
-            if name == "dourmouse_session" and (
+            if name == "dourmouse_session" and token and (
                 # Phase H, A9: /api/login now issues a signed session value
                 # instead of the token itself. A cookie that still holds the
                 # raw token (set before this change) keeps working.
@@ -2493,6 +2556,7 @@ class _Handler(BaseHTTPRequestHandler):
             server=self.server, query=urllib.parse.parse_qs(parsed.query),
             body=self._read_json_body() if method == "POST" else {},
             user=self._session_user() or _phone_user(self.headers, method, parsed.path),
+            host=self.headers.get("Host", "") or "",
         )
         try:
             status, payload = handler(request)
@@ -2553,10 +2617,33 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/"):
             self._send_json({"error": "unauthorized"}, status=401)
             return
+        if getattr(self, "_via_proxy", False):
+            self._send_iphone_hint()
+            return
         self.send_response(302)
         self.send_header("Location", "/login")
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def _send_iphone_hint(self) -> None:
+        """A page request that came through the tailscale serve proxy and is not for the iPhone app: say where to go.
+
+        Without this such a request was sent to /login and its Google button, whose redirect URI Google rejects.
+        """
+        host = (self.headers.get("Host", "") or "").split(":")[0]
+        host = host if _SAFE_HOST_RE.match(host or "") else ""
+        url = f"https://{host}/iphone" if host else "/iphone"
+        body = (
+            '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>Dourmouse</title><body style="font:17px -apple-system,sans-serif;padding:2em">'
+            f'<p>Open <a href="{url}">{url}</a> on your iPhone.</p></body>'
+        ).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     # -- plumbing --------------------------------------------------------- #
 
@@ -2751,10 +2838,10 @@ class _Handler(BaseHTTPRequestHandler):
             # v4.0: the token-login page is reachable WITHOUT auth.
             self._serve_static("login.html")
             return
-        if path == "/phone":
-            # Mobile Dourmouse: the phone's page. Served without a login so a fresh phone can pair; every
-            # call it then makes carries its own device token.
-            self._serve_static("phone.html")
+        if path == "/iphone":
+            # The iPhone's page (Home Screen web app over Tailscale https). Served without a login so a fresh
+            # phone can pair; every call it makes carries its device token and, after Face ID, its unlock.
+            self._serve_static("iphone.html")
             return
         if path == "/mobile":
             # v5.13: the phone-pairing page is reachable WITHOUT auth (a
@@ -2781,6 +2868,10 @@ class _Handler(BaseHTTPRequestHandler):
             # v5.15: Google login status — pre-auth so the login page can
             # decide whether to show the sign-in button (honest, Rule 2.2).
             self._handle_auth_status()
+            return
+        if path in ("/api/auth/google/start", "/api/auth/google/callback") and getattr(self, "_via_proxy", False):
+            # A phone behind the https proxy never signs in with Google; Google rejects its redirect URI anyway.
+            self._send_iphone_hint()
             return
         if path == "/api/auth/google/start":
             # v5.15: kick off the Google OAuth dance (redirect to Google).
@@ -5289,8 +5380,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         from dourmouse.voice import VoiceNotConfiguredError, speech_to_text
 
+        # a paired phone's short commands go to the small fast model
+        from_phone = (self.headers.get("Authorization", "") or "").startswith("Device ")
         try:
-            text = speech_to_text(audio)
+            text = speech_to_text(audio, quick=True) if from_phone else speech_to_text(audio)
         except VoiceNotConfiguredError as exc:
             self._send_json({"configured": False, "error": f"NOT CONFIGURED: {exc}"})
             return
@@ -5657,7 +5750,7 @@ class _Handler(BaseHTTPRequestHandler):
             "console.html",
             "shell.html",
             "ask.html",
-            "phone.html",
+            "iphone.html",
         ):
             widget_css = _UI_DIR / "spotify_widget.css"
             widget_js = _UI_DIR / "spotify_widget.js"
@@ -5782,9 +5875,12 @@ class _Handler(BaseHTTPRequestHandler):
                 # plan 1.5: a quick ask from Home (tab "quick:<id>") is not kept. Its ledger goes to the pruned
                 # helper folder and nothing from it is learned into long-term memory.
                 quick = tab_id.startswith("quick:")
+                from dourmouse.chat import tab_session_file
                 session = ChatSession(
                     self.server.registry,
-                    session_file=None,  # a fresh, independent thread per tab
+                    # An independent thread per tab. The same tab gets the same file after a restart, so a follow-up
+                    # question still has the conversation (B-042).
+                    session_file=None if quick else tab_session_file(tab_id),
                     client=self.server.client,
                     config=self.server.config,
                     job_tracker=self.server.jobs,
@@ -5892,7 +5988,8 @@ class _Handler(BaseHTTPRequestHandler):
         """The authorized half of /api/chat (user bound; thread-local cleared
         by the caller's finally)."""
         body = self._read_json_body()
-        prompt = (body.get("prompt") or "").strip()
+        prompt = body.get("prompt")
+        prompt = prompt.strip() if isinstance(prompt, str) else ""
         if not prompt:
             self._send_json({"error": "prompt is required"}, status=400)
             return
@@ -5901,6 +5998,12 @@ class _Handler(BaseHTTPRequestHandler):
         # exactly the old single shared session; see
         # _session_gate_lock_for_tab's own docstring.
         tab_id = (body.get("tab_id") or "").strip()
+        from dourmouse.phone import access as phone_access, transcript as phone_transcript
+
+        who = phone_access.user_label(self.headers, self.command, self.path.split("?")[0]) or ""
+        if who.startswith("phone:") and phone_transcript.device_of_tab(tab_id) not in ("", who[len("phone:"):]):
+            self._send_json({"error": "that conversation belongs to another phone"}, status=403)
+            return
         # PRIV: this tab is the chat whose Private mode and placeholder map
         # the turn uses ("default" for the shared session).
         from dourmouse import privacy
@@ -6011,6 +6114,8 @@ class _Handler(BaseHTTPRequestHandler):
 
         stream = _SSEStream(self.wfile)
 
+        phone_record = _phone_recorder(tab_id, raw_prompt, via="iPhone" if getattr(self, "_via_proxy", False) else "Mac")
+
         def sink(entry: dict[str, Any]) -> None:
             stream.emit(entry)
             self.server.tracker.on_event(entry)
@@ -6018,6 +6123,7 @@ class _Handler(BaseHTTPRequestHandler):
             office_log = getattr(self.server, "office_log", None)
             if office_log is not None:
                 office_log.on_event(entry)
+            phone_record(entry)
 
         # ONE shared gate per server (or, with a real tab_id, one per tab —
         # see _session_gate_lock_for_tab). The wiring (emit swap + resolver)
@@ -6557,6 +6663,13 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": "no active chat"}, status=409)
             return
         ok = self._resolve_confirmation(confirm_id, approved, tab_id=tab_id)
+        if ok:
+            from dourmouse.phone import transcript
+
+            phone_dev = transcript.device_of_tab(tab_id)
+            if phone_dev:
+                transcript.add(phone_dev, "answer", "Approved" if approved else "Denied",
+                               via="iPhone" if getattr(self, "_via_proxy", False) else "Mac", approval=str(confirm_id)[:64])
         self._send_json({"ok": ok, "id": confirm_id, "approved": approved})
 
     def _handle_login(self) -> None:

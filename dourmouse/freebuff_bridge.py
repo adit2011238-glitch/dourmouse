@@ -662,7 +662,7 @@ def build_freebuff_tool_specs() -> list[Any]:
     return [
         _spec(
             "freebuff_dispatch",
-            "Dispatch a task into a REAL Freebuff thread (v5.11 write): "
+            "Dispatch a task into a REAL Freebuff thread (Freebuff Desktop is a separate app, NOT Dourmouse Projects) (v5.11 write): "
             "creates a new thread in the given project and posts the prompt "
             "as its first message, so a real Freebuff agent runs it there. "
             "Requires 'prompt' and 'project_path' (an absolute path from "
@@ -700,7 +700,7 @@ def build_freebuff_tool_specs() -> list[Any]:
         ),
         _spec(
             "freebuff_projects",
-            "List the real Freebuff projects, each with its threads (title, "
+            "List the FREEBUFF app's projects (not Dourmouse Projects: use project_list for those), each with its threads (title, "
             "status, turn state). Live read of the app's project surface.",
             _freebuff_projects_tool,
             {},

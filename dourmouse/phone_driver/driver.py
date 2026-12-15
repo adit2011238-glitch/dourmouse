@@ -245,32 +245,63 @@ def search_web(query: str, *, dry_run: bool = False, actor: str = "model", runne
     safety.begin_action(f"phone:{CHROME}", "search")
     try:
         adb.view_url(serial, SEARCH_URL + quote_plus(query), CHROME, runner)
-        lines: list[str] = []
-        for _ in range(8):
-            time.sleep(1.5)
-            if not adb.screen_on(serial, runner):  # the phone sleeps after 30 seconds; the search is still in progress
-                adb.wake(serial, runner)
-                continue
-            if adb.foreground_package(serial, runner) != CHROME:
-                continue
-            tree = adb.dump_ui(serial, runner)
-            if any(e["resource"] == "url_bar" and "google.com/search" in (e["title"] + e["description"]) for e in tree):
-                lines = _page_lines(tree)
-                break
-        else:
-            raise AppDriverError("failed", "Chrome did not show the search results: the phone may be locked or offline.")
-        if len(lines) < 4:  # Chrome keeps web content out of the control tree: read the screenshot instead
-            png = adb.screenshot_png(serial, runner)
-            from dourmouse.phone import eyes
-
-            try:
-                lines = [safety.scrub(eyes.look(png, "Read this Google results page: first the answer or AI overview text if there is one, then each visible result as a title and a few words, one per line. No other text.")) or ""]
-            except eyes.EyesError as exc:
-                raise AppDriverError("failed", str(exc)) from exc
+        lines = _read_results(serial, runner)
     finally:
         safety.end_action()
     safety.audit("executed", "phone.search", {"query": query[:80]}, actor)
     return {"dry_run": False, "detail": f"searched Google for {query!r} in Chrome on the phone", "results": lines}
+
+
+def _read_results(serial: str, runner: Runner) -> list[str]:
+    """The results page text. Chrome's DevTools socket gives it in about a second; when that is not reachable the
+    control tree is read, and failing that a screenshot is described."""
+    from dourmouse.phone_driver import cdp
+
+    try:
+        text = _devtools_text(serial, runner, cdp)
+    except AppDriverError:
+        text = ""
+    if text:
+        return cdp.clean_results(safety.scrub(text) or "")
+    lines: list[str] = []
+    for _ in range(8):
+        time.sleep(1.5)
+        if not adb.screen_on(serial, runner):  # the phone sleeps after 30 seconds; the search is still in progress
+            adb.wake(serial, runner)
+            continue
+        if adb.foreground_package(serial, runner) != CHROME:
+            continue
+        tree = adb.dump_ui(serial, runner)
+        if any(e["resource"] == "url_bar" and "google.com/search" in (e["title"] + e["description"]) for e in tree):
+            lines = _page_lines(tree)
+            break
+    else:
+        raise AppDriverError("failed", "Chrome did not show the search results: the phone may be locked or offline.")
+    if len(lines) < 4:  # Chrome keeps web content out of the control tree: read the screenshot instead
+        png = adb.screenshot_png(serial, runner)
+        from dourmouse.phone import eyes
+
+        try:
+            lines = [safety.scrub(eyes.look(png, "Read this Google results page: first the answer or AI overview text if there is one, then each visible result as a title and a few words, one per line. No other text.")) or ""]
+        except eyes.EyesError as exc:
+            raise AppDriverError("failed", str(exc)) from exc
+    return lines
+
+
+def _devtools_text(serial: str, runner: Runner, cdp) -> str:
+    """Wait for the search tab Dourmouse just opened, read its text, close it. Only that tab is touched."""
+    with cdp.forwarded(serial, None if runner is subprocess.run else runner) as port:
+        for _ in range(10):
+            mine = [t for t in cdp.tabs(port) if "google.com/search" in t.get("url", "")]
+            if mine:
+                tab = mine[0]
+                text = cdp.page_text(port, tab["id"])
+                if len(text) > 300:
+                    cdp.close_tab(port, tab["id"])
+                    return text
+            time.sleep(0.8)
+    return ""
+
 
 
 def _page_lines(elements: list[dict[str, Any]], limit: int = 25) -> list[str]:

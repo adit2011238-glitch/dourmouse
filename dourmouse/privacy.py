@@ -135,7 +135,7 @@ _T0_PREFIXES = ("research_",)
 #: entries, tasks, goals and file names as T1).
 _T1_TOOLS = frozenset({
     "list_calendar_events", "propose_time_slots", "create_calendar_event",
-    "list_tasks", "add_task", "complete_task", "schedule_recurring", "list_schedules", "cancel_schedule",
+    "list_tasks", "add_task", "set_reminder", "forget", "complete_task", "schedule_recurring", "list_schedules", "cancel_schedule",
     "list_files", "list_path", "delete_file", "librarian_find", "librarian_status", "librarian_proposals",
     "librarian_apply", "librarian_undo", "system_info", "check_connections", "repo_map", "write_path",
     "apply_search_replace", "apply_patch", "delete_path", "undo_last_change", "open_path", "open_file_preview",
@@ -178,6 +178,116 @@ _T1_AGENTS = frozenset({
 })
 
 
+#: Local read-only status commands whose output holds nothing private. They run without the Files consent.
+#: Each entry is the command word and a check on its arguments. A shell operator, a write or a pipe into anything
+#: but head, tail, grep or wc keeps the gate. (Auto-approve and the owner's own Files consent are unchanged.)
+_FLAGS = re.compile(r"^-[A-Za-z0-9]{1,8}$")
+_PLAIN_ARG = re.compile(r"^[A-Za-z0-9_./:@=+,-]{1,120}$")
+
+
+def _only(*allowed: tuple[str, ...]) -> Callable[[tuple[str, ...]], bool]:
+    return lambda args: args in allowed
+
+
+def _flags_then_path(args: tuple[str, ...]) -> bool:
+    """Flags (``-lah``), then at most one plain path."""
+    rest = list(args)
+    while rest and _FLAGS.match(rest[0]):
+        rest.pop(0)
+    return len(rest) <= 1 and all(_PLAIN_ARG.match(a) for a in rest)
+
+
+def _git_read(args: tuple[str, ...]) -> bool:
+    if not args:
+        return False
+    if args[0] == "status":
+        return all(a in ("-s", "--short", "-sb", "-b", "--branch", "--porcelain") for a in args[1:])
+    if args[0] == "log":
+        return all(a == "--oneline" or re.fullmatch(r"-n?\d{1,3}|--stat", a) or a == "-n" for a in args[1:])
+    if args[0] == "diff":
+        return args[1:] in (("--stat",), ("--shortstat",), ("--name-only",), ("--stat", "--cached"))
+    if args[0] == "branch":
+        return args[1:] in ((), ("-a",), ("-vv",), ("--show-current",))
+    return args == ("--version",)
+
+
+def _ps_args(args: tuple[str, ...]) -> bool:
+    return all(a in ("aux", "-e", "-ef", "-A", "-ax", "-axo", "-o", "-p", "-c") or re.fullmatch(r"[a-z%,=_]+|\d+", a) for a in args)
+
+
+_SAFE_COMMANDS: dict[str, Callable[[tuple[str, ...]], bool]] = {
+    "ollama": _only(("list",), ("ps",), ("--version",), ("-v",)),
+    "pwd": _only(()), "whoami": _only(()), "date": _only(()), "hostname": _only(()), "uptime": _only(()),
+    "sw_vers": _only(()), "vm_stat": _only(()), "id": _only(()),
+    "uname": lambda a: all(x in ("-a", "-m", "-r", "-s", "-n") for x in a),
+    "pmset": _only(("-g",), ("-g", "batt"), ("-g", "ps"), ("-g", "therm")),
+    "df": lambda a: _flags_then_path(a),
+    "du": lambda a: bool(a) and _flags_then_path(a),
+    "top": lambda a: a in (("-l", "1"), ("-l", "1", "-n", "0"), ("-l", "1", "-n", "10")),
+    "networksetup": _only(("-getairportnetwork", "en0"), ("-getairportpower", "en0"), ("-listallhardwareports",)),
+    "airport": _only(("-I",)),
+    "ifconfig": lambda a: len(a) <= 1 and all(_PLAIN_ARG.match(x) for x in a),
+    "lsof": lambda a: a in (("-i",), ("-i", "-P", "-n"), ("-iTCP", "-sTCP:LISTEN", "-P", "-n"), ("-nP", "-iTCP", "-sTCP:LISTEN")),
+    "ps": _ps_args,
+    "which": lambda a: len(a) == 1 and _PLAIN_ARG.match(a[0]) is not None,
+    "python3": _only(("--version",)), "node": _only(("--version",)), "npm": _only(("--version",)),
+    "git": _git_read,
+    "ls": lambda a: _flags_then_path(a),
+}
+_PIPE_SINKS: dict[str, Callable[[tuple[str, ...]], bool]] = {
+    "head": lambda a: all(x == "-n" or re.fullmatch(r"-?\d{1,4}", x) for x in a),
+    "tail": lambda a: all(x == "-n" or re.fullmatch(r"-?\d{1,4}", x) for x in a),
+    "wc": _only(("-l",), ("-c",)),
+    "grep": lambda a: bool(a) and all(_FLAGS.match(x) for x in a[:-1]) and "/" not in a[-1] and not a[-1].startswith("-"),
+}
+_SHELL_OPERATORS = re.compile(r"[;&<>$`(){}*?~\\\n\r]")
+
+
+def _safe_segment(table: dict[str, Callable[[tuple[str, ...]], bool]], segment: str) -> tuple[str, ...] | None:
+    try:
+        parts = tuple(shlex.split(segment))
+    except ValueError:
+        return None
+    if not parts:
+        return None
+    word = os.path.basename(parts[0]) if table is _SAFE_COMMANDS else parts[0]
+    check = table.get(word)
+    return parts if check is not None and check(parts[1:]) else None
+
+
+def is_safe_local_command(arguments: Any) -> bool:
+    """True for a run_command call that is one read-only status command, optionally piped into head, tail, grep
+    or wc. Anything else (a shell operator, a write, an unknown flag, another program) keeps the gate."""
+    if not isinstance(arguments, dict):
+        return False
+    command = arguments.get("command")
+    if not isinstance(command, str) or not command.strip() or len(command) > 400:
+        return False
+    first, *sinks = command.split("|")
+    if _SHELL_OPERATORS.search(command.replace("|", " ")):
+        return False
+    head = _safe_segment(_SAFE_COMMANDS, first)
+    if head is None or len(sinks) > 2:
+        return False
+    if any(_safe_segment(_PIPE_SINKS, sink) is None for sink in sinks):
+        return False
+    if head[0] == "ls" or (head[0] == "git" and head[1:2] != ("--version",)):
+        cwd = arguments.get("cwd")
+        if isinstance(cwd, str) and cwd.strip() and not _inside_workspace(cwd.strip()) and not _is_project_root(cwd.strip()):
+            return False  # a listing or repo state shows the folder it runs in
+        if head[0] == "ls" and any(not x.startswith("-") and not _inside_workspace(x) and not _is_project_root(x) for x in head[1:]):
+            return False
+    return True
+
+
+def _is_project_root(path: str) -> bool:
+    root = Path(__file__).resolve().parent.parent
+    try:
+        return Path(os.path.expanduser(path)).resolve() == root
+    except OSError:
+        return False
+
+
 def classify(name: str, arguments: Any, agent: str | None = None) -> tuple[str, str | None]:
     """``(tier, source)`` of a tool's result. T3 is decided separately by
     ``t3_reason`` because it depends on the result's content too."""
@@ -191,6 +301,8 @@ def classify(name: str, arguments: Any, agent: str | None = None) -> tuple[str, 
             if _inside_workspace(path):
                 return "T1", None
         return "T2", _PATH_TOOLS[name]
+    if name == "run_command" and is_safe_local_command(arguments):
+        return "T1", None
     if name in _T2_TOOLS:
         return "T2", _T2_TOOLS[name]
     if name in _T0_TOOLS or name.startswith(_T0_PREFIXES):
@@ -1242,6 +1354,12 @@ def asker_for(confirmation_gate: Any) -> Asker | None:
     Any other callable (a goal runner, a test stub, a gate that auto approves
     or approves a ticket for one action) is never asked: consent is a privacy
     choice, not an action approval (R5-4). No gate: nobody can be asked."""
+    from dourmouse.config import auto_approve_enabled
+
+    if auto_approve_enabled():
+        # The owner switched all permission requests off: this request is allowed, nothing is stored, so turning
+        # the switch back on restores the question.
+        return lambda _prompt: (True, False)
     if confirmation_gate is None:
         return None
     ask_owner = getattr(confirmation_gate, "ask_owner", None)
@@ -1258,14 +1376,18 @@ def asker_for(confirmation_gate: Any) -> Asker | None:
     return ask_plain
 
 
+_WITHHELD_NOTE = ("Tell the owner plainly that you could not read it and give what you can without it. Do not tell "
+                  "them to change a setting; they decide that themselves.")
+
+
 def _not_sent_consent(source: str) -> str:
-    return (f"NOT SENT: the owner has not allowed {SOURCES[source]['label']} to be shared with a cloud model; "
-            f"ask them to turn it on in SETTINGS, PRIVACY.")
+    return (f"NOT SENT: the owner has not allowed {SOURCES[source]['label']} to be shared with a cloud model, so this "
+            f"result was withheld. {_WITHHELD_NOTE}")
 
 
 def _not_sent_private(source: str) -> str:
     return (f"NOT SENT: Private mode is on for this chat, so {SOURCES[source]['label']} is not shared with a "
-            f"cloud model. The owner can turn Private mode off in the chat toolbar or in SETTINGS, PRIVACY.")
+            f"cloud model. {_WITHHELD_NOTE}")
 
 
 def _minimise(text: str, query: str) -> str:

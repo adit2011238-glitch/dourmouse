@@ -215,6 +215,33 @@ def test_pair_over_http_then_me_look_and_unpair(server, monkeypatch):
     assert call(server, "GET", "/api/phone/me", token=token)[0] == 401
 
 
-def test_phone_page_is_served_without_a_login(server):
-    status, body = call(server, "GET", "/phone")
-    assert status == 200 and b"Pair this phone" in body
+def test_the_old_phone_page_is_gone(server):
+    assert call(server, "GET", "/phone")[0] == 404
+
+
+def test_phone_speech_uses_the_small_cached_model_and_falls_back(monkeypatch):
+    import faster_whisper
+
+    from dourmouse import voice
+
+    asked = []
+
+    class Model:
+        def __init__(self, name, **kw):
+            asked.append((name, kw.get("local_files_only")))
+            if name == "missing":
+                raise OSError("not in the cache")
+
+        def transcribe(self, *a, **k):
+            return [type("S", (), {"text": " hi"})()], None
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", Model)
+    monkeypatch.setattr(voice, "_quick_models", {})
+    monkeypatch.setattr(voice, "_load_whisper", lambda: Model("main"))
+    monkeypatch.setenv("DOURMOUSE_VOICE", "1")
+    monkeypatch.delenv("DOURMOUSE_PHONE_WHISPER_MODEL", raising=False)
+    assert voice.speech_to_text(b"x", quick=True) == "hi"
+    assert asked == [("tiny", True)]
+    monkeypatch.setenv("DOURMOUSE_PHONE_WHISPER_MODEL", "missing")
+    assert voice.speech_to_text(b"x", quick=True) == "hi"
+    assert asked[-1] == ("main", None)

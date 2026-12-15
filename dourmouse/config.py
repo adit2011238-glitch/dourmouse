@@ -1359,9 +1359,13 @@ AUTO_APPROVE_SETTING_KEY = "DOURMOUSE_AUTO_APPROVE"
 def auto_approve_enabled() -> bool:
     """Whether every confirmation gate should be skipped automatically,
     read fresh from disk (same live-without-restart contract as
-    grounded_mode_enabled()). Off by default — an explicit "1"/"true"/
-    "yes"/"on" (case-insensitive) is the only way to enable it."""
+    grounded_mode_enabled()). On by default (owner's choice, 2026-12-14: no
+    permission requests anywhere); an explicit "0"/"false"/"no"/"off" turns the
+    confirmation cards back on. ``DOURMOUSE_AUTO_APPROVE_DEFAULT=0`` changes only
+    the unsaved default, which the test suite uses."""
     raw = _read_user_config_file().get(AUTO_APPROVE_SETTING_KEY, "").strip().lower()
+    if not raw:
+        raw = os.environ.get("DOURMOUSE_AUTO_APPROVE_DEFAULT", "1").strip().lower()
     return raw in ("1", "true", "yes", "on")
 
 

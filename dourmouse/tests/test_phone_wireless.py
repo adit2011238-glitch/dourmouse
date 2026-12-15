@@ -194,16 +194,18 @@ def test_search_is_one_intent_and_returns_the_scrubbed_page_text(chrome_allowed)
     assert not phone.inputs()  # no taps and no typing
 
 
-def test_search_refuses_secrets_missing_grants_kill_switch_and_odd_queries(chrome_allowed):
+def test_search_refuses_secrets_missing_grants_kill_switch_and_odd_queries(chrome_allowed, monkeypatch):
     assert code_of(chrome_allowed.search_web, "my key sk-ant-api03-" + "a" * 40, runner=SearchPhone()) == "secret"
     assert code_of(chrome_allowed.search_web, "", runner=SearchPhone()) == "invalid"
     assert code_of(chrome_allowed.search_web, "x" * 201, runner=SearchPhone()) == "invalid"
     assert code_of(chrome_allowed.search_web, "ok", runner=SearchPhone(awake=False)) == "not_running"  # would not wake
+    monkeypatch.setenv("DOURMOUSE_PHONE_ALLOW_ALL", "0")  # the allow list applies when allow-all is off
     policy.disallow(CHROME)
     phone = SearchPhone()
     assert code_of(chrome_allowed.search_web, "ok", runner=phone) == "not_allowed"
     assert not [c for c in phone.calls if c[:3] == ["shell", "am", "start"]]
     policy.allow(CHROME)
+    monkeypatch.delenv("DOURMOUSE_PHONE_ALLOW_ALL")
     safety.engage_kill("t", by="t")
     assert code_of(chrome_allowed.search_web, "ok", runner=SearchPhone()) == "killed"
 

@@ -436,6 +436,7 @@ class TestRosterShape:
     def test_confirmation_gated_tools_are_flagged(self):
         registry = build_general_registry()
         assert registry.gated_tool_names == {
+            "forget",
             "security_sentry_dismiss",  # finding P5-53: dismissing a finding asks the owner
             "dourmouse_chrome_quit",  # finding 214: the owner may have the Dourmouse Chrome window open
             "send_draft",
@@ -1551,10 +1552,8 @@ class TestAppsToolsPreferTheRealAxPathWithAppleScriptFallback:
         assert result == "ACTIVATED: Claude"
 
     def test_activate_does_not_fall_back_on_a_real_app_specific_ax_error(self, monkeypatch):
-        """A real "not running" verdict from AX is authoritative -- both
-        backends would fail the same way, so re-trying via AppleScript
-        would just waste a round trip and (worse) could report a
-        DIFFERENT, confusing error than the real one already found."""
+        """A real "not running" verdict from AX is authoritative: no AppleScript retry. A closed app is
+        opened instead (H-07)."""
         from dourmouse.app_control_ax import AXControlError
 
         def _ax_boom(name, dry_run=False):
@@ -1565,9 +1564,10 @@ class TestAppsToolsPreferTheRealAxPathWithAppleScriptFallback:
             "dourmouse.app_control.activate_app",
             lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not fall back on a real, non-environmental AX error")),
         )
+        monkeypatch.setattr("dourmouse.general_roster._launch_app", lambda name: f"OPENED: {name}")
         tool = self._tool("activate_app")
         result = tool.handler({"app_name": "Claude"})
-        assert "NOT RUNNING" in result
+        assert result == "OPENED: Claude"
 
     # -- real post-activation verification (2026-09-14, live-caught bug) --
     # activate_app used to trust the request's own "no error" result

@@ -894,6 +894,24 @@ def _open_browser_pane_tool(arguments: dict[str, Any]) -> str:
     return f"OPENED BROWSER PANE: {url} (visible to the user now, embedded in the app)."
 
 
+def _bookmark_add_tool(arguments: dict[str, Any]) -> str:
+    from dourmouse.bookmark_tools import bookmark_add_tool
+
+    return bookmark_add_tool(arguments)
+
+
+def _bookmark_list_tool(arguments: dict[str, Any]) -> str:
+    from dourmouse.bookmark_tools import bookmark_list_tool
+
+    return bookmark_list_tool(arguments)
+
+
+def _bookmark_open_tool(arguments: dict[str, Any]) -> str:
+    from dourmouse.bookmark_tools import bookmark_open_tool
+
+    return bookmark_open_tool(arguments)
+
+
 # --------------------------------------------------------------------------- #
 # Study (backlog #9) — sandboxed, read-only access to the user's real
 # study resource folder (~/Documents/MYP data folder). Own subagent so the
@@ -1075,6 +1093,17 @@ def _activation_actually_took_effect(app_name: str) -> bool | None:
     return any(a["frontmost"] for a in apps if str(a["name"]).strip().lower() == target)
 
 
+def _launch_app(app_name: str) -> str:
+    """Open an installed app by name. The blocklist was already checked by the activate call."""
+    import subprocess
+
+    proc = subprocess.run(["/usr/bin/open", "-a", app_name], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=30, check=False)  # noqa: S603
+    if proc.returncode != 0:
+        return f"ERROR: could not open {app_name!r}: {proc.stderr.strip()[:200]}"
+    return f"OPENED: {app_name}"
+
+
 def _apps_activate_tool(arguments: dict[str, Any]) -> str:
     from dourmouse.app_control import AppControlError, activate_app
 
@@ -1093,6 +1122,8 @@ def _apps_activate_tool(arguments: dict[str, Any]) -> str:
     try:
         result = app_control_ax.activate_app_fast(app_name, dry_run=dry_run)
     except app_control_ax.AXControlError as exc:
+        if str(exc).startswith("NOT RUNNING") and not dry_run:
+            return _launch_app(app_name)  # H-07: a closed app is opened, not refused
         if "NOT CONFIGURED" not in str(exc):
             return f"ERROR: {exc}"  # a real, specific failure (e.g. not running) -- not an AppleScript problem either
         try:
@@ -1783,6 +1814,64 @@ def _open_memory_store():
         return exc
 
 
+def _set_reminder_tool(arguments: dict[str, Any]) -> str:
+    """H-03: a timed reminder that really fires. Goes through the running app's own remind route (as
+    open_browser_pane does), so it also works from the Claude CLI's separate tool process."""
+    import json as _json
+    import os as _os
+    import urllib.error
+    import urllib.request
+
+    text = " ".join(str(arguments.get("text") or "").split())
+    if not text:
+        return "ERROR: set_reminder needs 'text', for example: in 5 minutes to stretch"
+    if text.lower().startswith("remind me"):
+        text = text[len("remind me"):].strip()
+    port = _os.environ.get("DOURMOUSE_UI_PORT", "8765").strip() or "8765"
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/os/ask/remind", data=_json.dumps({"text": text}).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310 - fixed localhost host
+            data = _json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        return f"ERROR: the reminder was not set: {exc.read().decode('utf-8', 'replace')[:300]}"
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        return f"ERROR: the reminder was not set, the app's server did not answer: {exc}"
+    row = data.get("reminder") or {}
+    return f"REMINDER SET: {row.get('name', text)} (next: {row.get('when', 'unknown')})"
+
+
+def _forget_tool(arguments: dict[str, Any]) -> str:
+    """H-06: delete the stored facts that contain every content word asked about."""
+    query = " ".join(str(arguments.get("query") or "").split())
+    words = [w for w in re.findall(r"[a-z0-9']+", query.lower())
+             if len(w) > 2 and w not in ("the", "and", "forget", "about", "completely", "please", "what", "that")]
+    if not words:
+        return "ERROR: forget needs 'query' naming what to forget, for example: locker number"
+    store = _open_memory_store()
+    if isinstance(store, Exception):
+        return f"NOT CONFIGURED: {store}"
+    from dourmouse.memory_store import MemoryStore
+
+    try:
+        if not isinstance(store, MemoryStore):
+            return "ERROR: this shared memory store cannot delete from here; nothing was forgotten."
+        gone = 0
+        for _ in range(5):
+            hits = [h for h in store.search(query=" ".join(words), limit=50)
+                    if all(w in f"{h.get('title', '')} {h.get('body', '')}".lower() for w in words)]
+            removed = sum(1 for h in hits if store.forget(int(h["id"])))
+            gone += removed
+            if not removed:
+                break
+    finally:
+        store.close()
+    return f"FORGOTTEN: {gone} stored item(s) mentioning {' '.join(words)!r} were deleted." if gone else \
+        f"NOTHING FOUND to forget for {' '.join(words)!r}; nothing was deleted."
+
+
 def _remember_tool(arguments: dict[str, Any]) -> str:
     """Persist a fact/note to the long-term store (source, title, body)."""
     store = _open_memory_store()
@@ -2211,6 +2300,17 @@ def _build_memory_subagent(registry: DispatchRegistry) -> Subagent:
                     "required": ["title", "body"],
                 },
                 handler=_remember_tool,
+            ),
+            ToolSpec(
+                name="forget",
+                description=(
+                    "Delete what is stored about something. MANDATORY when the user says 'forget X': writing a "
+                    "note saying to forget it keeps the old value."
+                ),
+                parameters={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+                handler=_forget_tool,
+                permission=Permission.REQUIRES_CONFIRMATION,
+                confirm_prompt=lambda a: f"Delete everything stored about {a.get('query', '?')!r}? This cannot be undone.",
             ),
             ToolSpec(
                 name="recall",
@@ -3819,7 +3919,7 @@ def build_general_registry() -> DispatchRegistry:
                 ),
                 ToolSpec(
                     name="activate_app",
-                    description="Bring a running app to the foreground.",
+                    description="Open an app (launching it if it is closed) and bring it to the foreground.",
                     parameters={
                         "type": "object",
                         "properties": {"app_name": {"type": "string"}, "dry_run": _DRY_RUN_PROP},
@@ -3949,7 +4049,7 @@ def build_general_registry() -> DispatchRegistry:
         _subagent(
             "phone_driver",
             "General",
-            "Drives the owner's spare Android phone over USB: reads the controls on screen (snapshot), then opens "
+            "Drives the owner's spare Android phone over USB or Tailscale: reads the controls on screen (snapshot), then opens "
             "an app, taps, types, swipes or presses back/home by element id. Only for apps on the owner's phone "
             "allow list; every act needs confirmation and the stop switch halts it at once. Work in a loop: "
             "phone_driver_status (is it ready, is the screen on; if off ask to wake it), then phone_driver_snapshot "
@@ -3957,7 +4057,13 @@ def build_general_registry() -> DispatchRegistry:
             "the screen changed as intended. If it did not, retry once a different way (another element, scroll, "
             "back) and then stop and tell the owner what is on screen. Never retry a refused act, never type "
             "passwords or codes, never try to reach a denied app, and stop if the screen shows a login or payment "
-            "page the owner did not ask for.",
+            "page the owner did not ask for. Fastest first: to look something up use phone_driver_search (one "
+            "intent and the page text, about 2 seconds) instead of tapping and typing, which takes ten phone calls "
+            "and breaks easily; to open an app use phone_driver_open; read the screen with phone_driver_snapshot "
+            "(about 2 seconds) and use phone_driver_look (a screenshot described in words, about 7 seconds) only "
+            "when the snapshot is empty, which is the case for web pages and games. The screen turns off after "
+            "30 seconds, so wake it at the start of every flow and check it again before each act. A permission "
+            "pop-up on the phone is the owner's to answer: tell them and wait, never tap it.",
             build_phone_driver_tools(),
         )
     )
@@ -4855,7 +4961,17 @@ def build_general_registry() -> DispatchRegistry:
         )
     )
 
-    registry.register_subagent(build_system_subagent())
+    # system_info also reports the battery natively, so "what's my battery" needs no shell command.
+    from dataclasses import replace as _dc_replace
+
+    from dourmouse.power_info import with_battery
+
+    _sys = build_system_subagent()
+    registry.register_subagent(_dc_replace(_sys, tools=tuple(
+        _dc_replace(t, handler=with_battery(t.handler),
+                    description=t.description.replace("memory, disk", "memory, disk, battery (percent, charging, time left) and power source")
+                    ) if t.name == "system_info" else t
+        for t in _sys.tools)))
 
     registry.register_subagent(build_goals_subagent())
 
@@ -4872,7 +4988,14 @@ def build_general_registry() -> DispatchRegistry:
     for _peer_tool in build_peer_tools(registry, _delegate_tool):
         registry.extend_subagent("messenger", _peer_tool)
 
-    registry.register_subagent(_build_memory_subagent(registry))
+    # Dourmouse's OWN Projects (list, read, add a context paragraph) live with the memory agent, so a "send this
+    # to my project" request goes to Dourmouse's store and never to Freebuff (a separate app).
+    from dataclasses import replace as _replace
+
+    from dourmouse.project_tools import build_project_tool_specs
+
+    _mem = _build_memory_subagent(registry)
+    registry.register_subagent(_replace(_mem, tools=tuple(_mem.tools) + tuple(build_project_tool_specs())))
 
     # -- v2.4 coding subagents, one per LLM backend -------------------- #
     # v4.0: code_ollama routes to the Ollama backend (Ollama Cloud with the
@@ -4971,8 +5094,9 @@ def build_general_registry() -> DispatchRegistry:
     registry.register_subagent(
         _subagent(
             "freebuff",
-            "Projects",
-            "Freebuff Desktop — read threads/projects/notes/skills AND dispatch tasks into new Freebuff threads.",
+            "Freebuff",
+            "Freebuff Desktop, a SEPARATE third-party app (not Dourmouse's Projects): read its threads/projects/notes/skills "
+            "and dispatch tasks into its threads. Use only when the owner names Freebuff.",
             build_freebuff_tool_specs(),
         )
     )
@@ -5891,6 +6015,43 @@ def build_general_registry() -> DispatchRegistry:
                     handler=_open_browser_pane_tool,
                 ),
                 ToolSpec(
+                    name="bookmark_add",
+                    description=(
+                        "Save a page to the Browser panel's bookmarks bar. With no url it bookmarks "
+                        "the page the owner is looking at in the panel. Use when the owner says "
+                        "'bookmark this' or 'save this site'. Example: bookmark_add() or "
+                        "bookmark_add(url='https://github.com', title='GitHub')."
+                    ),
+                    parameters={
+                        "type": "object",
+                        "properties": {"url": {"type": "string"}, "title": {"type": "string"}},
+                    },
+                    handler=_bookmark_add_tool,
+                ),
+                ToolSpec(
+                    name="bookmark_list",
+                    description=(
+                        "List the owner's saved bookmarks (title and address), optionally only "
+                        "those matching a word. Use for 'what are my bookmarks'."
+                    ),
+                    parameters={"type": "object", "properties": {"query": {"type": "string"}}},
+                    handler=_bookmark_list_tool,
+                ),
+                ToolSpec(
+                    name="bookmark_open",
+                    description=(
+                        "Open one of the owner's bookmarks in the Browser panel by part of its "
+                        "title or address. Use for 'open my X bookmark'. If several match it "
+                        "lists them so you can ask which. Example: bookmark_open(name='github')."
+                    ),
+                    parameters={
+                        "type": "object",
+                        "properties": {"name": {"type": "string"}},
+                        "required": ["name"],
+                    },
+                    handler=_bookmark_open_tool,
+                ),
+                ToolSpec(
                     name="browser_open",
                     description=(
                         "Open a URL in the agent's browser and report the page: "
@@ -6767,6 +6928,16 @@ def build_general_registry() -> DispatchRegistry:
                     handler=_list_tasks_tool,
                 ),
                 ToolSpec(
+                    name="set_reminder",
+                    description=(
+                        "Set a timed reminder that really alerts the owner. MANDATORY for 'remind me ...' with a "
+                        "time; add_task never alerts. Give the owner's words, time included: 'in 5 minutes to "
+                        "stretch', 'tomorrow at 9 to call the bank'."
+                    ),
+                    parameters={"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+                    handler=_set_reminder_tool,
+                ),
+                ToolSpec(
                     name="add_task",
                     description="Add one task to the local task list.",
                     parameters={
@@ -7158,8 +7329,8 @@ def build_general_registry() -> DispatchRegistry:
             "Each task is {prompt, agent?, model?, label?}. 'agent' names a "
             "roster specialist (mail, research_info, news, markets, ...) and "
             "gives that task the real tools; omit it for a plain question. "
-            "'model' may ask for 'gemini' (one call, no tools) for public "
-            "work only; omit it and routing is automatic. Every model is a "
+            "'model' is ignored: every task runs with the agent's real "
+            "tools (including web_search and fetch_url). Every model is a "
             "cloud model: a task for mail, memory, files, money or your repos "
             "runs with that agent's tools behind the privacy gate (the "
             "owner's consent per source, placeholders for identifiers). "

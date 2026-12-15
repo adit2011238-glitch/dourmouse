@@ -6525,3 +6525,129 @@ What changed. Each running app has a length picker (10 minutes by default, 1 hou
 Verification. Node tests for the picker, the words and the strip; screen contract tests pass.
 
 Honest limits. Not looked at in a real window. With auto approve on, the allow list is skipped, so a grant ending does not stop driving.
+
+### Finding #233 (2026-12-14, medium, fix): The phone voice remote took 17 to 31 seconds to hear a sentence
+
+What was wrong. A first end-to-end run of the phone's voice path against a real server (paired device token, recorded audio) showed `POST /api/speech` using the main Whisper model (large-v3-turbo, CPU). Also, voice is off unless `DOURMOUSE_VOICE=1`, so on an unconfigured install the phone's talk button only reports "not configured".
+
+What changed. A paired phone's requests use a small model (`DOURMOUSE_PHONE_WHISPER_MODEL`, default `tiny`), read from the local cache only, with the main model as the fallback. Desktop speech is unchanged. The same server run then heard two sentences correctly in 1.5 to 1.9 s.
+
+Honest limits. Tested with synthetic Mac voices, not a real person on the phone's microphone; `tiny` is weaker on accents and noise. Turning voice on is the owner's setting and was not changed. Camera eyes and chat answered correctly in the same run.
+
+### Finding #234 (2026-12-14, high, fix): "open youtube" refused in the Browser panel (B-041)
+
+What was wrong. The model called `open_url`, which needs a confirmation. On the Claude CLI route its tools run in `mcp_bridge.py`, which had no dialog, so it was refused.
+
+What changed. The bridge runs `open_browser_pane` when the model asks for `open_url`, so the page opens in the app's shared pane. With finding 235 nothing asks either.
+
+Verification. Live: typed "open youtube" in the Browser panel, `open_browser_pane` ran and the page opened (EVIDENCE/234_open_youtube_browser_panel.png, headless Chromium, proxied view).
+
+Honest limits. Not looked at inside the packaged Electron app. On the Claude route an explicit "open it in Safari" also lands in the pane.
+
+### Finding #235 (2026-12-14, high, change by owner): No permission requests; auto-approve is on by default
+
+What changed. The owner asked for all permission requests to be removed. `auto_approve_enabled()` is now on unless saved off. While on: confirmation cards are skipped, privacy consent is allowed for that request without being stored, scheduled and automation steps run instead of parking, and apps not on the drive allow list can be driven. The Settings switch "Auto-approve all actions" turns the cards back on.
+
+Still blocked (not permission requests): prohibited tools, the never-drive app list, secrets never sent to cloud models, Private mode, macOS's own permission dialogs.
+
+Verification. Tests for the default, the consent path and the app rule; live "open youtube" ran with no card.
+
+Honest limits and risk. A web page, mail or message the model reads can now make it send mail, run commands or change files with no human step (prompt injection). Actions are still logged.
+
+### Finding #236 (2026-12-14, high, fix): Follow-up questions arrived without the conversation (B-042)
+
+What was wrong. Two causes. The Claude CLI and Gemini paths sent only the newest message and relied on a CLI session that did not survive a restart or a turn answered elsewhere. And each tab got a new random session file at every server start, so after a restart the model had no earlier turns while the screen still showed them.
+
+What changed. `dispatch._with_history` puts the last turns (at most 12, 12000 characters) in front of the newest message. `chat.tab_session_file` gives a tab the same ledger across restarts; it is never picked as the default conversation.
+
+Verification. Tests; live: asked for four fruits, restarted the server, asked what the four were, got the same four.
+
+Honest limits. The history adds tokens to every CLI turn. Threads written before this change stay without history in the model.
+
+### Finding #237 (2026-12-14, medium, fix): Grounded Mode footer on plain replies (B-043)
+
+What changed. The note and the extra nudge apply only when the question needed a live source (`_lookup_needed`: factual question or a URL, not about this chat). The note is a plain italic sentence, not bracketed text. The plan caveat of finding 006 is unchanged.
+
+### Finding #238 (2026-12-15, high, fix): Project instructions ignored on the Claude route (B-044, H-01)
+
+The Claude CLI path sent no system messages, so a project's instructions and seed had no effect. `dispatch._standing_instructions` now sends every system message except the base prompt. Verified live: a project told to end with KIWI and use budget 750 answered with both.
+
+### Finding #239 (2026-12-15, medium, fix): Grounded note on stable facts and project answers (H-09)
+
+The note now needs a cue that the answer changes or lives outside the model (latest, news, price, weather, my email, a year, a URL), is skipped when the answer comes from a project's own instructions, and has no markdown underscores. Tests only. Honest limit: each remaining note still adds a Needs-you item.
+
+### Finding #240 (2026-12-15, high, fix): Reminders, forget and closed apps (H-03, H-06, H-07)
+
+The model had no tool for a timed reminder, for deleting a memory, or for opening a closed app. Added `set_reminder` (uses the app's own remind route) and `forget` (deletes facts containing every content word asked about; confirmation gated). `activate_app` opens an app that is not running. Both new tools are classed like `add_task`, and the CLI tool bridge no longer refuses private results while auto-approve is on. Verified live on a scratch workspace: a reminder was set, a locker number was saved, forgotten and not recalled, Calculator opened.
+
+Honest limits. `forget` does not remove the words from past chat logs. With auto-approve on, a page the model reads could make it delete memory.
+
+### Finding #241 (2026-12-15, medium, fix): "Do not send" loop, morning brief, small items (H-04, H-05, H-08, H-11, H-16, H-17)
+
+A "do not ..." clause is no longer planned as a step. The morning brief template asks for calendar, tasks and mail instead of running the bus self-review (saved automations made earlier keep the old action). A stopped Home ask says Stopped. A URL query with commas is no longer redacted as a password row. #/automations opens Automations. A non-text prompt gets a 400. Tests only.
+
+Still open from the heavy test: H-02 (with cards turned back on, the Claude route still cannot ask for approval), H-10, H-12 to H-15.
+
+### Finding #242 (2026-12-15, medium, fix): Google "Couldn't sign you in" in the Browser panel, and a misleading agent footer
+
+What was wrong. Signing in to Google from YouTube in the Browser panel landed on accounts.google.com/.../signin/rejected with no explanation. The strip under the page also said "not attached to any page" while a page was showing.
+
+What I found. A bare Electron window with the pane's settings reproduces the block as soon as an email is submitted. It happens with and without the debugging port, and still happens when the browser's client hints are made to include "Google Chrome". Google refuses sign-in in any embedded Chromium, so this cannot be switched off from our side.
+
+What changed. The panel now says so on that page and points to Open externally. The footer says the agent attaches when the AI is asked to read or act on the page, instead of "not attached".
+
+Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
+
+### Finding #247 (2026-12-15, high, owner decision): Every phone app is allowed by default
+
+Why. The model could not open the Camera after a 30-minute grant lapsed and told the owner to add it to the allow list themselves. The owner decided (plain words, 2026-12-15) that every app should be allowed by default with the hard deny list kept.
+
+What changed. `phone_driver/policy.py`: `allow_all_enabled()` (default on, `DOURMOUSE_PHONE_ALLOW_ALL=0` restores the old owner-only list) makes every package off the deny list drivable; timed grants are ignored; Tailscale (`com.tailscale.ipn`, and any name containing "tailscale") joins the deny list so the link cannot be cut. Settings, Play Store, wallets, Termux, authenticators, banking and password apps, installers and the ADB shell stay denied. The kill switch is untouched. Tests: `test_phone_driver.py` (old tests run in strict mode; three new ones).
+
+Honest limits. The tool descriptions in `phone_driver/tools.py` still say "only the owner can allow an app" (that file has the wireless thread's uncommitted edits). `test_phone_wireless.py` (untracked, wireless thread) expects the old default and needs `DOURMOUSE_PHONE_ALLOW_ALL=0` in its fixture. The deny list matches by name fragment, so an app with "bank" or "settings" in its package name is refused. The running server needs a restart.
+
+### Finding #246 (2026-12-15, medium, fix): Battery is reported natively; withheld results no longer point the AI at Settings
+
+Why. Asked "what's my laptop battery", the AI called `system_info` (no battery field), then said a shell command was blocked and told the owner to change a privacy setting. Live on port 8765 the reply was "this tool doesn't report battery".
+
+What changed. `power_info.py` reads `pmset -g batt` itself (fixed arguments, no model-chosen command) and `system_info` now also returns `BATTERY: 64%, discharging, 3:12 remaining` and `POWER SOURCE`; its description says so. The consent and Private-mode withheld messages no longer mention settings at all: they tell the AI to say it could not read the result and answer without it.
+
+Honest limits. The owner-facing consent question still names SETTINGS, PRIVACY (it is the human prompt, not a tool result). The wrapper lives in `general_roster.py` because `system_access.py` carried another thread's uncommitted edit.
+
+### Finding #245 (2026-12-15, medium, fix): Wider read-only status allowlist; the withheld message stops sending the owner to Settings
+
+Why. From the iPhone app, "what's my laptop battery" ran a shell command and the Files gate withheld it, then the AI told the owner to change a privacy setting.
+
+What changed. `privacy.is_safe_local_command` now parses one read-only status command, checking its arguments: battery (`pmset -g batt`), disk (`df`, `du -sh`), wifi (`networksetup -getairportnetwork`, `airport -I`), `uptime`, `vm_stat`, `top -l 1`, `ps`, `ifconfig`, `lsof -i`, `ls`, `git status/log/diff --stat`, `ollama list/ps`, and the one-word identity commands, optionally piped into `head`, `tail`, `grep` or `wc`. Shell operators, writes, `sudo`, `curl | sh`, other programs and `ls` or git outside the workspace keep the gate. The withheld message tells the model to say plainly what it could not read and not to send the owner to settings for a small question.
+
+Honest limits. Commands not on the list are still withheld until the owner allows Files; I did not turn the gate into scrub-and-pass, because that would remove the owner's consent control rather than ask them. The existing PII swap still runs on allowed output. `ps aux` can show other programs' command lines; secret patterns are caught by the DLP filter, not by this list.
+
+### Finding #244 (2026-12-15, high, fix): Read-only local commands skip the privacy gate; long Claude turns no longer die at 180s; build requests stay on Claude
+
+Why. "What models are locally available" ran `ollama list` and the Files gate refused its output, then the model told the owner to change Settings. "Build me a neural network..." matched the `system` agent in the planner peek, so Claude-front mode ran it on gpt-oss:120b, and the Claude CLI turn was killed at the hard-coded 180s with the misleading "(task still running)".
+
+What changed. `privacy.is_safe_local_command` lists exact read-only commands (ollama list/ps, pwd, whoami, date, uname, version checks); anything with a shell operator, an argument outside the list, or `ls` and `git status` also keep it (they list file names). `ClaudeCliClient` uses `DOURMOUSE_CLAUDE_TIMEOUT` (default 900s); the timeout message now says the turn was stopped. `dispatch._looks_like_build_task` keeps build/write requests on Claude instead of the planner's guessed agent. Tests: `test_safe_local_commands.py`, `test_routing_simplified.py`.
+
+Honest limits. A turn longer than 15 minutes is still stopped, with a clear message; there is no background-finish-and-post yet. The build-request pattern is a regex and will miss unusual phrasing. The running server must be restarted.
+
+### Finding #243 (2026-12-15, high, fix): One routing rule, tools on every backend, untrusted-content labels, Dourmouse Projects vs Freebuff
+
+Why. A delegated "research X" ran as one tool-less Gemini call and came back unsourced. The Gemini client also ignored tools, so a turn that fell back to it after Ollama Cloud answered 402 could not search or fetch (`GeminiClient._create`). A request to send context to "the project" went to the Freebuff agent, which was registered under the domain "Projects"; Dourmouse's own Projects store had no model tools at all.
+
+What changed. `model_delegation._backend_for` always returns the roster; the task's `model` hint is ignored. `gemini_backend.call_gemini_tools` sends the agent's tools as function declarations and returns function calls; `GeminiClient` uses it when tools are attached. `dispatch.label_untrusted_result` wraps web, search, mail and Drive results as untrusted data on the way to the model. The existing action ledger (`execution_policy`) already records every send, delete and spend; a test pins that. New `project_tools.py` (`project_list`, `project_get`, `project_add_context`) on the memory agent; Freebuff is renamed to domain "Freebuff" and described as a separate app. Tests: `test_routing_simplified.py`, `test_project_tools.py`.
+
+Honest limits. Gemini function calling is covered by a stubbed-transport test only, not a live call. The Browser footer text was already fixed in #242; the screenshot showed the old text because the open window had not reloaded. The running Python server must be restarted to pick up the routing change.
+
+### Finding #231 (2026-12-14, low, CI policy): The Windows suite reports but no longer fails the run
+
+Why. Run 47777371791 had 143 Windows failures, mostly POSIX assumptions (file modes, `.venv/bin` paths, `O_NOFOLLOW`, `fcntl`). Dourmouse is a Mac app and no Windows port is planned.
+
+What changed. `continue-on-error` on the `windows-latest` job in `.github/workflows/tests.yml`. The job still runs and shows its failures.
+
+Honest limits. A green run now says nothing about Windows.
+
+### Finding #245 (2026-12-15, low, change): The OnePlus web page /phone is removed
+
+What changed. Adit decided the OnePlus is a device Dourmouse controls and reads, not a remote, so `ui/phone.html`, its `/phone` route and its test are gone. The pairing code, device tokens, allow list and camera-answer route stay for the iPhone app.
+
+Honest limits. The page was only run on the real phone as far as pairing; its microphone test on the OnePlus was not completed.

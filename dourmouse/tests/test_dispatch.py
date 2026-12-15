@@ -1632,7 +1632,7 @@ class TestGroundedMode:
         client = FakeClient([_FakeResponse(_FakeMessage(content="just an answer"))])
         messages = [
             {"role": "system", "content": system_message(registry)},
-            {"role": "user", "content": "x"},
+            {"role": "user", "content": "what is the latest python version?"},
         ]
         report = run_dispatch_messages(
             messages, registry, client=client, forced_agent="echo_agent",
@@ -1651,7 +1651,7 @@ class TestGroundedMode:
         client = FakeClient([_FakeResponse(_FakeMessage(content="the real answer"))])
         messages = [
             {"role": "system", "content": system_message(registry)},
-            {"role": "user", "content": "x"},
+            {"role": "user", "content": "what is the latest python version?"},
         ]
         report = run_dispatch_messages(
             messages, registry, client=client, forced_agent="echo_agent", max_turns=1,
@@ -1675,7 +1675,7 @@ class TestGroundedMode:
         )
         messages = [
             {"role": "system", "content": system_message(registry)},
-            {"role": "user", "content": "x"},
+            {"role": "user", "content": "what is the latest python version?"},
         ]
         report = run_dispatch_messages(
             messages, registry, client=client, forced_agent="echo_agent",
@@ -1691,7 +1691,7 @@ class TestGroundedMode:
         # honest caveat rather than being presented as grounded.
         assert "second try, still no tool" in report["final_text"]
         assert "Grounded Mode was on" in report["final_text"]
-        assert "zero tool calls" in report["final_text"]
+        assert "did not check this against a live source" in report["final_text"]
 
     def test_nudge_followup_with_empty_reply_does_not_drop_the_real_answer(self, monkeypatch):
         """v13.2 live-caught real bug: a real substantive first answer,
@@ -1716,7 +1716,7 @@ class TestGroundedMode:
         )
         messages = [
             {"role": "system", "content": system_message(registry)},
-            {"role": "user", "content": "x"},
+            {"role": "user", "content": "what is the latest python version?"},
         ]
         report = run_dispatch_messages(
             messages, registry, client=client, forced_agent="echo_agent",
@@ -1744,7 +1744,7 @@ class TestGroundedMode:
         )
         messages = [
             {"role": "system", "content": system_message(registry)},
-            {"role": "user", "content": "x"},
+            {"role": "user", "content": "what is the latest python version?"},
         ]
         report = run_dispatch_messages(
             messages, registry, client=client, forced_agent="echo_agent",
@@ -1766,7 +1766,7 @@ class TestGroundedMode:
         client = FakeClient([_FakeResponse(_FakeMessage(content="a plain reply"))])
         messages = [
             {"role": "system", "content": system_message(registry)},
-            {"role": "user", "content": "x"},
+            {"role": "user", "content": "what is the latest python version?"},
         ]
         report = run_dispatch_messages(
             messages, registry, client=client, forced_agent="toolless",
@@ -1817,7 +1817,7 @@ class TestGroundedMode:
         )
         messages = [
             {"role": "system", "content": system_message(registry)},
-            {"role": "user", "content": "x"},
+            {"role": "user", "content": "what is the latest python version?"},
         ]
         report = run_dispatch_messages(
             messages, registry, client=client, forced_agent="echo_agent",
@@ -1888,13 +1888,13 @@ class TestGroundedMode:
         ])
         messages = [
             {"role": "system", "content": system_message(registry)},
-            {"role": "user", "content": "x"},
+            {"role": "user", "content": "what is the latest python version?"},
         ]
         report = run_dispatch_messages(
             messages, registry, client=client, forced_agent="echo_agent",
         )
         assert "Grounded Mode was on" in report["final_text"]
-        assert "zero tool calls" in report["final_text"]
+        assert "did not check this against a live source" in report["final_text"]
 
 
 class TestRealClientConstruction:

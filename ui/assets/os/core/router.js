@@ -7,7 +7,7 @@
 import { bySlug, placeBySlug } from './registry.js';
 
 /* Destinations desktop.py / deeplink.py may append as a hash. */
-const ALIASES = { world: 'ATLAS', atlas: 'ATLAS', settings: 'SETTINGS' };
+const ALIASES = { world: 'ATLAS', atlas: 'ATLAS', settings: 'SETTINGS', automations: 'TIMETABLE' };
 const UNBACKED = new Set(['portfolio', 'markets', 'intelligence', 'command']);
 
 /* Link arguments (plan 1.8, USE1-37): #/office?goal=g12&anchor=steps. At most six simple keys with short

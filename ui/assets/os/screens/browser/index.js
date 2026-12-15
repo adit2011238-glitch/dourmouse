@@ -45,7 +45,7 @@ import { isAbort } from '../../core/api.js';
 import {
   PRESETS, normalizeAddress, eventTarget, lockInfo, hostOf, isWebUrl, paneModel, failLine,
   viewBounds, sameBounds, clampWidth, clampHeight, presetForWidth, parseStoredWidth, parseStoredHeight,
-  watchLine, footnotes, makeHistory, sameAddress, tabsModel, tabsKey, tabLabel, zoomLabel, findLabel,
+  watchLine, googleSignInBlocked, footnotes, makeHistory, sameAddress, tabsModel, tabsKey, tabLabel, zoomLabel, findLabel,
   downloadsModel, activeDownloads, downloadLine, formatBytes, groupHistory, bookmarksModel, bookmarkFor,
 } from './helpers.js';
 
@@ -1470,6 +1470,9 @@ export default {
       }
       /* somebody else (the agent over the bridge) showed or hid the view */
       viewShown = model.open;
+      if (googleSignInBlocked(model.url)) {
+        note('Google does not allow sign-in inside any embedded browser, including this one. Use Open externally to sign in with your own browser. Pages that need no sign-in, such as YouTube, work here.', 'warn');
+      }
       paint();
       if (att) paintWatch();
     }
