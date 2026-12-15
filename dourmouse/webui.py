@@ -2572,10 +2572,33 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/"):
             self._send_json({"error": "unauthorized"}, status=401)
             return
+        if getattr(self, "_via_proxy", False):
+            self._send_iphone_hint()
+            return
         self.send_response(302)
         self.send_header("Location", "/login")
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def _send_iphone_hint(self) -> None:
+        """A page request that came through the tailscale serve proxy and is not for the iPhone app: say where to go.
+
+        Without this such a request was sent to /login and its Google button, whose redirect URI Google rejects.
+        """
+        host = (self.headers.get("Host", "") or "").split(":")[0]
+        host = host if _SAFE_HOST_RE.match(host or "") else ""
+        url = f"https://{host}/iphone" if host else "/iphone"
+        body = (
+            '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>Dourmouse</title><body style="font:17px -apple-system,sans-serif;padding:2em">'
+            f'<p>Open <a href="{url}">{url}</a> on your iPhone.</p></body>'
+        ).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     # -- plumbing --------------------------------------------------------- #
 
@@ -2800,6 +2823,10 @@ class _Handler(BaseHTTPRequestHandler):
             # v5.15: Google login status — pre-auth so the login page can
             # decide whether to show the sign-in button (honest, Rule 2.2).
             self._handle_auth_status()
+            return
+        if path in ("/api/auth/google/start", "/api/auth/google/callback") and getattr(self, "_via_proxy", False):
+            # A phone behind the https proxy never signs in with Google; Google rejects its redirect URI anyway.
+            self._send_iphone_hint()
             return
         if path == "/api/auth/google/start":
             # v5.15: kick off the Google OAuth dance (redirect to Google).

@@ -261,3 +261,11 @@ def test_face_id_refuses_an_ip_address_host(server):
     done = call(server, "POST", "/api/phone/pair/finish", {"code": started["code"], "name": "iPhone"})[1]
     headers = {"Authorization": f"Device {done['token']}", "Host": "100.84.156.49:8765"}
     assert call(server, "POST", "/api/phone/passkey/begin", {"purpose": "register"}, headers=headers)[0] in (400, 403)  # refused either way
+
+
+def test_a_proxied_page_visit_gets_the_iphone_hint_not_google_sign_in(server):
+    proxied = {"Tailscale-User-Login": "adit@example.com", "X-Forwarded-For": "100.64.0.9", "Host": RP}
+    for path in ("/", "/api/auth/google/start"):
+        status, body = call(server, "GET", path, headers=proxied)
+        assert status == 200 and f"https://{RP}/iphone".encode() in body
+    assert call(server, "GET", "/iphone", headers=proxied)[0] == 200
