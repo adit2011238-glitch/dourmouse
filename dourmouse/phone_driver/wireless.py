@@ -32,8 +32,8 @@ SERVER_PORT = "5038"
 _PRIVATE = [ipaddress.ip_network(n) for n in ("100.64.0.0/10", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 _TAILNET = _PRIVATE[0]
 #: Where Android puts the Wireless debugging port.
-SCAN_PORTS = range(30000, 50000)
-SCAN_WORKERS = 200  # macOS allows 256 open files by default
+SCAN_PORTS = range(32768, 61000)
+SCAN_WORKERS = 200  # Linux hands out ports 32768-60999; macOS allows 256 open files by default
 RESCAN_AFTER = 60.0  # status is asked often, so an unreachable phone is not searched on every call
 _scanned: dict[tuple[str, str], float] = {}
 
