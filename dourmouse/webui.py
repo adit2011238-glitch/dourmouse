@@ -2751,11 +2751,6 @@ class _Handler(BaseHTTPRequestHandler):
             # v4.0: the token-login page is reachable WITHOUT auth.
             self._serve_static("login.html")
             return
-        if path == "/phone":
-            # Mobile Dourmouse: the phone's page. Served without a login so a fresh phone can pair; every
-            # call it then makes carries its own device token.
-            self._serve_static("phone.html")
-            return
         if path == "/mobile":
             # v5.13: the phone-pairing page is reachable WITHOUT auth (a
             # fresh phone must be able to land on it before it has the
@@ -5659,7 +5654,6 @@ class _Handler(BaseHTTPRequestHandler):
             "console.html",
             "shell.html",
             "ask.html",
-            "phone.html",
         ):
             widget_css = _UI_DIR / "spotify_widget.css"
             widget_js = _UI_DIR / "spotify_widget.js"

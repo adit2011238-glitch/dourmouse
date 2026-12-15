@@ -215,9 +215,8 @@ def test_pair_over_http_then_me_look_and_unpair(server, monkeypatch):
     assert call(server, "GET", "/api/phone/me", token=token)[0] == 401
 
 
-def test_phone_page_is_served_without_a_login(server):
-    status, body = call(server, "GET", "/phone")
-    assert status == 200 and b"Pair this phone" in body
+def test_the_old_phone_page_is_gone(server):
+    assert call(server, "GET", "/phone")[0] == 404
 
 
 def test_phone_speech_uses_the_small_cached_model_and_falls_back(monkeypatch):

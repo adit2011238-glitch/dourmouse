@@ -6621,3 +6621,9 @@ Why. Run 47777371791 had 143 Windows failures, mostly POSIX assumptions (file mo
 What changed. `continue-on-error` on the `windows-latest` job in `.github/workflows/tests.yml`. The job still runs and shows its failures.
 
 Honest limits. A green run now says nothing about Windows.
+
+### Finding #245 (2026-12-15, low, change): The OnePlus web page /phone is removed
+
+What changed. Adit decided the OnePlus is a device Dourmouse controls and reads, not a remote, so `ui/phone.html`, its `/phone` route and its test are gone. The pairing code, device tokens, allow list and camera-answer route stay for the iPhone app.
+
+Honest limits. The page was only run on the real phone as far as pairing; its microphone test on the OnePlus was not completed.

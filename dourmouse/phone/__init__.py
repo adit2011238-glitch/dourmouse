@@ -5,6 +5,6 @@
   else stays closed to it, even though the phone is on the owner's network.
 * ``eyes``: a photo from the phone plus a question, answered by the Claude CLI.
 
-Served by ``dourmouse/os_api/phone.py`` and ``ui/phone.html``. Command line:
+Served by ``dourmouse/os_api/phone.py``. Command line:
 ``python -m dourmouse.phone pair|list|revoke``.
 """
