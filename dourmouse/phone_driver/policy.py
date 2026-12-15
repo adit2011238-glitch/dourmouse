@@ -1,8 +1,9 @@
-"""Which phone apps the model may drive: a hard deny list and an owner-only allow list.
+"""Which phone apps the model may drive: a hard deny list, and by default every other app.
 
-Every package starts NOT allowed. The owner adds one through ``POST /api/os/phone_driver/allow`` (owner gate); the
-model has no tool that can. The deny list is code: a package on it can never be allowed, and a hand-written entry
-for it is still refused at act time. A grant may be timed and then ends by itself, like the Mac driver's.
+Since 2026-12-15 (the owner's own decision) every app NOT on the deny list is allowed, with no timed grants. The
+deny list is code: a package on it can never be driven, and a hand-written entry for it is still refused at act
+time. The old per-app allow list (owner-only, optionally timed) is still here and applies when
+``DOURMOUSE_PHONE_ALLOW_ALL=0``. The kill switch is separate and unchanged.
 
 Why these are denied: Settings, the package installer, the permission controller and the system UI shade can change
 what the phone trusts or turn security off. Play Store spends money and installs apps. Terminal apps run commands.
@@ -34,13 +35,21 @@ DENIED_PACKAGES = frozenset({
     "com.google.android.apps.walletnfcrel", "com.google.android.apps.nbu.paisa.user", "com.google.android.gms",
     "com.termux", "com.termux.api", "com.termux.styling", "com.termux.widget", "com.termux.boot",
     "com.google.android.apps.authenticator2", "com.android.chrome.settings",
+    # Tailscale carries the link to this Mac: driving it could cut the phone off.
+    "com.tailscale.ipn", "com.tailscale.ipn.android",
 })
 
 #: A package containing any of these is refused whatever its exact name.
 DENIED_FRAGMENTS = (
     "password", "passwd", "authenticator", "keepass", "bitwarden", "onepassword", "1password", "lastpass",
-    "dashlane", "otp", "2fa", "wallet", "bank", "vault", "settings", "terminal", "shell", "adb",
+    "dashlane", "otp", "2fa", "wallet", "bank", "vault", "settings", "terminal", "shell", "adb", "tailscale",
 )
+
+
+def allow_all_enabled() -> bool:
+    """True (the default) when every app off the deny list may be driven; ``DOURMOUSE_PHONE_ALLOW_ALL=0`` restores
+    the owner-only allow list."""
+    return os.environ.get("DOURMOUSE_PHONE_ALLOW_ALL", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def deny_reason(package: str) -> str | None:
@@ -89,6 +98,8 @@ def _expired(entry: dict[str, Any]) -> bool:
 
 
 def list_allowed() -> list[dict[str, Any]]:
+    if allow_all_enabled():
+        return [{"package": "*", "label": "every app except the hard deny list", "added_by": "owner"}]
     with _lock:
         now = time.time()
         out = []
@@ -103,6 +114,8 @@ def list_allowed() -> list[dict[str, Any]]:
 
 
 def is_allowed(package: str) -> bool:
+    if allow_all_enabled():
+        return deny_reason(package) is None
     folded = (package or "").strip().casefold()
     return any(str(e["package"]).casefold() == folded for e in list_allowed())
 
@@ -123,6 +136,8 @@ def allow(package: str, label: str = "", by: str = "", minutes: float | None = N
     if reason:
         raise AppDriverError("denied", f"{package} cannot be allowed: {reason}.")
     expires_at = None
+    if minutes is not None and allow_all_enabled():
+        minutes = None  # no timed grants: an app is simply allowed
     if minutes is not None:
         try:
             length = float(minutes)

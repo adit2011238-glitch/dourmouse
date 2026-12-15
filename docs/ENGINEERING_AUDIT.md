@@ -6598,6 +6598,14 @@ What changed. The panel now says so on that page and points to Open externally. 
 
 Honest limits. Signing in to Google inside the pane still does not work, so YouTube stays signed out there. Importing cookies from Chrome is deliberately not done (it would read the owner's logins). The reply "YouTube is open" was correct: the page did open.
 
+### Finding #247 (2026-12-15, high, owner decision): Every phone app is allowed by default
+
+Why. The model could not open the Camera after a 30-minute grant lapsed and told the owner to add it to the allow list themselves. The owner decided (plain words, 2026-12-15) that every app should be allowed by default with the hard deny list kept.
+
+What changed. `phone_driver/policy.py`: `allow_all_enabled()` (default on, `DOURMOUSE_PHONE_ALLOW_ALL=0` restores the old owner-only list) makes every package off the deny list drivable; timed grants are ignored; Tailscale (`com.tailscale.ipn`, and any name containing "tailscale") joins the deny list so the link cannot be cut. Settings, Play Store, wallets, Termux, authenticators, banking and password apps, installers and the ADB shell stay denied. The kill switch is untouched. Tests: `test_phone_driver.py` (old tests run in strict mode; three new ones).
+
+Honest limits. The tool descriptions in `phone_driver/tools.py` still say "only the owner can allow an app" (that file has the wireless thread's uncommitted edits). `test_phone_wireless.py` (untracked, wireless thread) expects the old default and needs `DOURMOUSE_PHONE_ALLOW_ALL=0` in its fixture. The deny list matches by name fragment, so an app with "bank" or "settings" in its package name is refused. The running server needs a restart.
+
 ### Finding #246 (2026-12-15, medium, fix): Battery is reported natively; withheld results no longer point the AI at Settings
 
 Why. Asked "what's my laptop battery", the AI called `system_info` (no battery field), then said a shell command was blocked and told the owner to change a privacy setting. Live on port 8765 the reply was "this tool doesn't report battery".
