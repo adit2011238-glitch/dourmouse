@@ -23,11 +23,14 @@ can still reach a local control port, so the port exists only after "Connect the
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from dourmouse import chrome_profile
 
 from . import ApiError, Request, route
+
+_LOCK = threading.Lock()
 
 
 def state() -> dict[str, Any]:
@@ -53,30 +56,45 @@ def state() -> dict[str, Any]:
 
 def open_signin() -> dict[str, Any]:
     """Chrome on Google's sign-in page, no control port. A Chrome that is already open is left as it is."""
-    try:
-        chrome_profile.launch(remote_control=False, url=chrome_profile.SIGNIN_URL)
-    except chrome_profile.ChromeProfileError as exc:
-        raise ApiError(409, str(exc)) from exc
+    with _LOCK:
+        try:
+            chrome_profile.launch(remote_control=False, url=chrome_profile.SIGNIN_URL)
+        except chrome_profile.ChromeProfileError as exc:
+            raise ApiError(409, str(exc)) from exc
     return state()
 
 
 def connect() -> dict[str, Any]:
     """Close Chrome cleanly and open it again with the local control port; the profile keeps the sign-in."""
-    try:
-        if chrome_profile.lock_pid() is not None and chrome_profile.live_port() is None:
-            if not chrome_profile.quit_chrome():
+    with _LOCK:
+        try:
+            running_plain = chrome_profile.lock_pid() is not None and chrome_profile.live_port() is None
+            if running_plain and not chrome_profile.quit_chrome():
                 raise ApiError(409, "The Dourmouse Chrome did not close in time, so the AI was not connected.")
-        chrome_profile.launch(remote_control=True)
-    except chrome_profile.ChromeProfileError as exc:
-        raise ApiError(409, str(exc)) from exc
+            chrome_profile.launch(remote_control=True)
+        except chrome_profile.ChromeProfileError as exc:
+            raise ApiError(409, str(exc)) from exc
     return state()
 
 
+def _forget_signed_in_selection() -> None:
+    """The browser tools stop acting in the signed-in Chrome once it is closed."""
+    import contextlib
+
+    with contextlib.suppress(Exception):  # closing Chrome must not fail on the agent's bookkeeping
+        from dourmouse import browser_agent
+        browser_agent._select_engine(False)
+
+
 def close() -> dict[str, Any]:
-    try:
-        chrome_profile.quit_chrome()
-    except chrome_profile.ChromeProfileError as exc:
-        raise ApiError(409, str(exc)) from exc
+    with _LOCK:
+        _forget_signed_in_selection()
+        try:
+            gone = chrome_profile.quit_chrome()
+        except chrome_profile.ChromeProfileError as exc:
+            raise ApiError(409, str(exc)) from exc
+        if not gone:
+            raise ApiError(409, "The Dourmouse Chrome did not close in time.")
     return state()
 
 

@@ -460,7 +460,7 @@ export default {
         actionKey = key;
         const g = GOOGLE_ACTIONS[googleStep];
         ctx.chrome.setActions([
-          ...(g ? [{ id: 'google', label: g.label, spec: g.spec, onClick: () => googleAct(g.path) }] : []),
+          ...(g ? [{ id: 'google', label: g.label, spec: g.spec, disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
           {
             id: 'ext', label: 'Open externally', disabled: !web,
             spec: 'Opens the address this pane is showing in the system browser. It changes nothing here.',
@@ -672,22 +672,29 @@ export default {
     const GOOGLE_ACTIONS = {
       open: { label: 'Sign in to Google', path: 'open', spec: 'Opens Chrome on Google\'s sign-in page, in its own profile. You type your password there yourself. Nothing is attached to it and Dourmouse types nothing.' },
       signing_in: { label: 'Connect the AI', path: 'connect', spec: 'Use this once you are signed in. Chrome restarts with a control port on this Mac only, keeps your sign-in, and the AI can then use your Google session.' },
+      install: { label: 'Google sign-in needs Chrome', path: '', disabled: true, spec: 'Google Chrome is not installed in Applications. Install it, then come back here to sign in to Google.' },
       ready: { label: 'Close Google Chrome', path: 'quit', spec: 'Closes the Dourmouse Chrome and its control port. Your sign-in stays saved in its profile.' },
     };
+    let googleSeq = 0;
     async function refreshGoogle() {
+      const mine = ++googleSeq;
       try {
         const d = await ctx.api.get('/api/os/browser/google');
-        if (disposed) return;
+        if (disposed || mine !== googleSeq) return; /* a newer answer is already in */
         googleStep = d && d.step ? String(d.step) : '';
         paint();
       } catch (err) {
-        if (!isAbort(err)) googleStep = '';
+        if (isAbort(err) || disposed || mine !== googleSeq) return;
+        googleStep = '';
+        paint();
+        ctx.notify({ level: 'warn', title: 'Google sign-in', detail: 'Could not read the Chrome sign-in state.', action: { label: 'Retry', onClick: () => refreshGoogle() } });
       }
     }
 
     async function googleAct(path) {
       try {
         const d = await ctx.api.post('/api/os/browser/google/' + path, {});
+        googleSeq += 1; /* this answer is newer than any status read in flight */
         googleStep = d && d.step ? String(d.step) : googleStep;
         paint();
       } catch (err) {
