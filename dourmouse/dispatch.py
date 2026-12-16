@@ -845,6 +845,19 @@ def _call_with_retry(
             )
         except Exception:  # noqa: BLE001 - measurement must never break a call
             pass
+        try:
+            from dourmouse import model_trace
+
+            model_trace.record_call(
+                route="backend",
+                model=str(model),
+                prompt_tokens=real_usage.get("prompt_tokens"),
+                output_tokens=real_usage.get("completion_tokens"),
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                ok=ok,
+            )
+        except Exception:  # noqa: BLE001 - tracing must never break a call
+            pass
         # v13.6: real usage bar ("how much usage you have used on...
         # ollama api key") -- this is the one real choke point every
         # non-Claude-CLI backend call (Ollama/NVIDIA/OmniRoute) already

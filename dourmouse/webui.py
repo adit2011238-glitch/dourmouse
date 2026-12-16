@@ -6539,6 +6539,19 @@ class _Handler(BaseHTTPRequestHandler):
             from dourmouse.usage_tracker import record_claude_usage
 
             record_claude_usage(usage)
+            try:
+                from dourmouse import model_trace
+
+                model_trace.record_call(
+                    route="claude_cli",
+                    model="claude",
+                    prompt_tokens=(usage.get("input_tokens") or 0) + (usage.get("cache_read_input_tokens") or 0)
+                    + (usage.get("cache_creation_input_tokens") or 0),
+                    output_tokens=usage.get("output_tokens"),
+                    cost_usd=usage.get("total_cost_usd", usage.get("cost_usd")),
+                )
+            except Exception:  # noqa: BLE001 - tracing must never break a turn
+                pass
             sink({"type": "usage", "backend": "claude", **usage})
 
         try:

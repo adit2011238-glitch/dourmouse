@@ -107,7 +107,18 @@ def look(question: str = "", *, actor: str = "model", runner: Runner = subproces
                 return eyes.look(data, q or "Describe what is on this phone screen: the app, the main controls and any text. Three sentences at most.")
             except eyes.EyesError as exc:
                 raise AppDriverError("failed", str(exc)) from exc
+    started = time.perf_counter()
     answer = safety.scrub(describe_fn(png, question)) or ""
+    try:
+        from dourmouse import model_trace
+
+        model_trace.record_call(
+            route="phone_look", model="screenshot_describer", label="phone",
+            latency_ms=(time.perf_counter() - started) * 1000.0,
+            step_input=f"{package}: {question or 'describe screen'}", action=f"described {len(answer)} chars",
+        )
+    except Exception:  # noqa: BLE001 - tracing must never break the phone driver
+        pass
     safety.audit("executed", "phone.look", {"package": package}, actor)
     return answer
 
