@@ -468,3 +468,28 @@ def test_the_url_gate_lets_a_bare_site_name_through_and_still_blocks_the_apps_ow
         assert _url_gate(tool, "roxycinemas.com", "orchestrator") is None
         decision = _url_gate(tool, "127.0.0.1:8765/", "orchestrator")
         assert decision is not None and decision[0] == "refuse"
+
+
+def test_plain_failure_hides_raw_provider_errors():
+    from dourmouse.dispatch import plain_failure
+
+    msg = plain_failure("HTTP Error 402: Payment Required")
+    assert "402" not in msg and "no credit" in msg
+    assert "busy" in plain_failure("HTTP Error 429: Too Many Requests")
+    assert plain_failure("something odd") == "something odd"
+
+
+def test_claims_of_actions_without_a_tool_are_caught():
+    from dourmouse import dispatch
+
+    assert dispatch._claims_already_done("I searched for it and the search worked.")
+    assert dispatch._claims_already_done("That's already done.")
+    assert not dispatch._claims_already_done("Smart Lock keeps the phone open at home.")
+
+
+def test_camera_and_every_app_but_tailscale_may_be_driven(monkeypatch):
+    from dourmouse.phone_driver import policy as pol
+
+    monkeypatch.delenv("DOURMOUSE_PHONE_ALLOW_ALL", raising=False)
+    assert pol.deny_reason("com.oneplus.camera") is None
+    assert pol.deny_reason("com.tailscale.ipn") is not None

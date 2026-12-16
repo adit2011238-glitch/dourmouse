@@ -188,7 +188,7 @@ def test_search_is_one_intent_and_returns_the_scrubbed_page_text(chrome_allowed)
     out = chrome_allowed.search_web("how does smart lock work", runner=phone)
     start = [c for c in phone.calls if c[:3] == ["shell", "am", "start"]]
     assert len(start) == 1 and "'https://www.google.com/search?q=how+does+smart+lock+work'" in start[0]
-    assert ["-p", CHROME] == start[0][-5:-3] and start[0][-3:] == ["--es", "com.android.browser.application_id", "dourmouse"]  # one reused tab
+    assert start[0][-5:-3] == ["-p", CHROME] and start[0][-3:] == ["--es", "com.android.browser.application_id", "dourmouse"]  # one reused tab
     assert any("Smart Lock keeps" in line for line in out["results"])
     assert not any("sk-ant-api03" in line for line in out["results"])
     assert not phone.inputs()  # no taps and no typing

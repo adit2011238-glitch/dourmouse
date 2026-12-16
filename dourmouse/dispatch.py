@@ -955,6 +955,23 @@ def _plain_reason(exc: BaseException) -> str:
     return "it did not answer"
 
 
+def plain_failure(error: object) -> str:
+    """One plain sentence for an error that ended a turn, so a chat (the iPhone tab included) never shows a raw
+    ``HTTP Error 402: Payment Required``. Anything not recognised keeps its own text."""
+    text = str(error).strip()
+    low = text.lower()
+    status = getattr(error, "code", None) or getattr(error, "status_code", None)
+    if status == 402 or "payment required" in low or "http error 402" in low:
+        return "The model service this ask used has no credit left, so it could not answer. Ask again in a moment, it will use another model."
+    if status in (401, 403) or "http error 401" in low or "http error 403" in low or "unauthorized" in low:
+        return "The model service rejected its key, so it could not answer. Ask again in a moment, it will use another model."
+    if status == 429 or "http error 429" in low or "too many requests" in low:
+        return "The model service is busy right now. Ask again in a few seconds."
+    if "timed out" in low or "timeout" in low:
+        return "The model took too long to answer. Ask again."
+    return text
+
+
 def _mark_backend_dead(client: Any, exc: BaseException, label: str | None = None) -> None:
     with _dead_lock:
         _dead_backends[label or _backend_label(client)] = (time.monotonic() + _BACKEND_COOLDOWN_S, _plain_reason(exc))
@@ -992,8 +1009,14 @@ _ALREADY_DONE_RE = re.compile(
     r"i('ve| have)\s+already|that('s| is)\s+already\s+(done|been))\b", re.IGNORECASE)
 
 
+#: First-person claims of an action or its result ("I searched", "the search worked"). With no tool run they cannot be true.
+_ACTION_RESULT_RE = re.compile(
+    r"\b(i('ve|\s+have)?\s+(just\s+)?(searched|opened|tapped|clicked|typed|scrolled|visited|found|checked|looked\s+up|ran|took|booked|sent)|"
+    r"(the\s+)?(search|page|link|tap|click|app)\s+(worked|loaded|opened|succeeded)|it\s+worked)\b", re.IGNORECASE)
+
+
 def _claims_already_done(text: str) -> bool:
-    return bool(_ALREADY_DONE_RE.search(text or ""))
+    return bool(_ALREADY_DONE_RE.search(text or "") or _ACTION_RESULT_RE.search(text or ""))
 
 
 #: The backend that answered the latest top-level model call on this thread (read by ChatSession for the ledger).
