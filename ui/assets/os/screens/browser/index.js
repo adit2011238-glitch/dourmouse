@@ -139,6 +139,8 @@ export default {
     let regionKey = '';
     let actionKey = '';
     let googleStep = '';
+    let googleAccount = '';
+    let googleTimer = 0;
     let reloadMode = '';
     let offPane = null;
     const hist = makeHistory(50);
@@ -222,6 +224,7 @@ export default {
           <div class="cb-privacy-slot" id="bwPrivacy"></div>
           <div class="cb-control-slot" id="bwControl"></div>
           <div class="bw-proxy" id="bwProxy" hidden></div>
+          <div class="bw-proxy" id="bwGoogle" role="status" hidden></div>
           <div class="cb-page" id="bwPage" data-region></div>
           <div class="cb-watch" id="bwWatch" data-region></div>
         </div>
@@ -271,6 +274,7 @@ export default {
     const sizeEl = $('bwSize');
     const presetsEl = $('bwPresets');
     const proxyEl = $('bwProxy');
+    const googleEl = $('bwGoogle');
     const pageEl = $('bwPage');
     const watchEl = $('bwWatch');
     const resR = $('bwResR');
@@ -455,12 +459,12 @@ export default {
       renderTabs(v);
       paintTools(v);
       const web = isWebUrl(v.url);
-      const key = web + '|' + googleStep;
+      const key = web + '|' + googleStep + '|' + googleAccount;
       if (key !== actionKey) {
         actionKey = key;
         const g = GOOGLE_ACTIONS[googleStep];
         ctx.chrome.setActions([
-          ...(g ? [{ id: 'google', label: g.label, spec: g.spec, disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
+          ...(g ? [{ id: 'google', label: g.label, spec: g.spec, kind: googleStep === 'signing_in' ? 'primary' : '', disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
           {
             id: 'ext', label: 'Open externally', disabled: !web,
             spec: 'Opens the address this pane is showing in the system browser. It changes nothing here.',
@@ -675,6 +679,32 @@ export default {
       install: { label: 'Google sign-in needs Chrome', path: '', disabled: true, spec: 'Google Chrome is not installed in Applications. Install it, then come back here to sign in to Google.' },
       ready: { label: 'Close Google Chrome', path: 'quit', spec: 'Closes the Dourmouse Chrome and its control port. Your sign-in stays saved in its profile.' },
     };
+    /* What the owner should do next, said where they are looking (no manual refresh needed). */
+    function googleMessage() {
+      if (googleStep === 'signing_in') {
+        return googleAccount
+          ? 'Signed in to Google as ' + googleAccount + '. Click Connect the AI so the AI can use this session.'
+          : 'Signed in? Finish signing in in the Chrome window, then click Connect the AI.';
+      }
+      if (googleStep === 'ready') {
+        return 'Connected. The AI can use your Google session' + (googleAccount ? ' (' + googleAccount + ')' : '') + '.';
+      }
+      return '';
+    }
+
+    function paintGoogle() {
+      const text = googleMessage();
+      googleEl.hidden = !text;
+      googleEl.textContent = text;
+    }
+
+    function startGooglePoll() {
+      if (googleTimer || disposed) return;
+      googleTimer = setInterval(() => {
+        if (!document.hidden) refreshGoogle();
+      }, 3000);
+    }
+
     let googleSeq = 0;
     async function refreshGoogle() {
       const mine = ++googleSeq;
@@ -682,11 +712,15 @@ export default {
         const d = await ctx.api.get('/api/os/browser/google');
         if (disposed || mine !== googleSeq) return; /* a newer answer is already in */
         googleStep = d && d.step ? String(d.step) : '';
+        googleAccount = d && d.account ? String(d.account) : '';
         paint();
+        paintGoogle();
       } catch (err) {
         if (isAbort(err) || disposed || mine !== googleSeq) return;
         googleStep = '';
+        googleAccount = '';
         paint();
+        paintGoogle();
         ctx.notify({ level: 'warn', title: 'Google sign-in', detail: 'Could not read the Chrome sign-in state.', action: { label: 'Retry', onClick: () => refreshGoogle() } });
       }
     }
@@ -696,7 +730,9 @@ export default {
         const d = await ctx.api.post('/api/os/browser/google/' + path, {});
         googleSeq += 1; /* this answer is newer than any status read in flight */
         googleStep = d && d.step ? String(d.step) : googleStep;
+        googleAccount = d && d.account ? String(d.account) : googleAccount;
         paint();
+        paintGoogle();
       } catch (err) {
         if (isAbort(err)) return;
         ctx.notify({ level: 'warn', title: 'Google sign-in', detail: (err && err.message) || 'Chrome did not open.' });
@@ -1437,6 +1473,7 @@ export default {
     ctx.overlays.onChange(() => paint());
 
     function shutDown() {
+      if (googleTimer) { clearInterval(googleTimer); googleTimer = 0; }
       if (disposed) return;
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
@@ -1616,6 +1653,7 @@ export default {
       loadBookmarks();
     }
     refreshGoogle();
+    startGooglePoll();
     await connectPane();
     /* left during the pane-state round trip: shutDown has run, so leave the request queued for the
        next visit and do not navigate the native view over the screen now showing (U1-2) */
