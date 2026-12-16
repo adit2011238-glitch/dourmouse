@@ -5840,7 +5840,7 @@ def _run_dispatch_loop(
 
             if routed:
                 plan_agents = {routed}
-                matches = [{"name": routed, "score": 99.0}]
+                matches: list[dict[str, Any]] = [{"name": routed, "score": 99.0}]
             else:
                 matches = find_agents_for_query(registry, last_user, limit=2)
                 plan_agents = {

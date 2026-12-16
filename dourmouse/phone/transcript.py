@@ -88,7 +88,7 @@ def add(device_id: str, role: str, text: str, *, via: str = "iPhone", target: st
         while len(data) > MAX_DEVICES:
             data.pop(next(iter(data)))
         _save(data)
-    return entry["id"]
+    return str(entry["id"])
 
 
 def update(device_id: str, entry_id: str, text: str, **extra: Any) -> None:

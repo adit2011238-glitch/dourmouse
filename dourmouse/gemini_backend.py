@@ -57,6 +57,7 @@ the network (Rule 2.1 hermetic). The real transport is the only place
 from __future__ import annotations
 
 import http.client
+import itertools as _itertools
 import json
 import os
 import time
@@ -773,8 +774,6 @@ def call_gemini(
 # ``call_gemini`` is one tool-less text call. The dispatch loop needs the real thing when Gemini is the backend
 # a turn falls back to (Ollama Cloud answering 402): the agent's tools as ``functionDeclarations``, the model's
 # ``functionCall`` parts back as tool calls, and the tool results sent on as ``functionResponse`` parts.
-
-import itertools as _itertools
 
 _SCHEMA_KEEP = {"type", "properties", "required", "enum", "description", "items", "format", "nullable"}
 _call_ids = _itertools.count(1)

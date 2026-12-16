@@ -149,11 +149,11 @@ def _get(path: str, query: dict[str, Any] | None = None) -> Any:
     if query:
         url += "?" + "&".join(f"{k}={v}" for k, v in query.items() if re.fullmatch(r"[A-Za-z0-9_.:\-]+", str(v)))
     token = base64.b64encode(f"{key}:{secret}".encode()).decode()
-    req = urllib.request.Request(url, headers={"Authorization": f"Basic {token}", "Accept": "application/json"},
+    req = urllib.request.Request(url, headers={"Authorization": f"Basic {token}", "Accept": "application/json"},  # noqa: S310 - https base is a fixed constant
                                  method="GET")
     _throttle(bare)
     try:
-        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:  # noqa: S310 - fixed https address
             raw = resp.read().decode()
     except urllib.error.HTTPError as exc:
         hint = {401: "the key or secret was not accepted", 403: "the key lacks the read permission for this data",

@@ -6,6 +6,7 @@ import json
 import stat
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -95,7 +96,7 @@ def test_every_request_is_a_get_with_basic_auth(monkeypatch):
 def test_module_has_no_order_or_write_function():
     names = [n.lower() for n in dir(m)]
     assert not any(w in n for n in names for w in ("place", "cancel", "execute", "post", "delete", "transfer"))
-    src = open(m.__file__).read()
+    src = Path(m.__file__).read_text()
     assert "method=\"POST\"" not in src and "method=\"DELETE\"" not in src
     assert not any("order" in t.name or "buy" in t.name or "sell" in t.name for t in m.build_t212_monitor_tool_specs())
 
