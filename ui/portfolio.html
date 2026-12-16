@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" data-shell="os">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Portfolio</title>
+<!-- Trading 212 monitor. Read-only: it only reads /api/t212/portfolio. No inline script (CSP script-src 'self'). -->
+<link rel="stylesheet" href="/assets/os/tokens.css">
+<link rel="stylesheet" href="/assets/os/portfolio/portfolio.css">
+</head>
+<body>
+<main class="pf" aria-label="Portfolio">
+  <header class="pf-head">
+    <h1>Portfolio</h1>
+    <span class="pf-note">Trading 212, read only</span>
+    <button type="button" id="pfRefresh">Refresh</button>
+  </header>
+  <p id="pfMsg" class="pf-msg" aria-live="polite"></p>
+  <section id="pfTotals" class="pf-totals" hidden></section>
+  <table id="pfTable" class="pf-table" hidden>
+    <thead><tr><th>Holding</th><th>Value</th><th>Weight</th><th>Gain or loss</th></tr></thead>
+    <tbody id="pfBody"></tbody>
+  </table>
+</main>
+<script type="module" src="/assets/os/portfolio/portfolio.js"></script>
+</body>
+</html>

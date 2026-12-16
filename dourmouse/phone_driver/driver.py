@@ -140,7 +140,7 @@ def describe(snapshot_id: str, element_id: str) -> str:
     with _lock:
         snap = _snapshots.get(snapshot_id)
     el = snap["elements"].get(str(element_id)) if snap else None
-    if not el:
+    if snap is None or not el:
         return f"element {element_id} of {snapshot_id} (unknown or expired)"
     label = el["title"] or el["description"] or el["resource"] or el["role"]
     return f"{label[:60]!r} ({el['role']}) in {snap['package']} on the phone"

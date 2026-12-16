@@ -193,6 +193,7 @@ _MCP_ALLOWED_TOOLS = "mcp__dourmouse__*"
 _SHARED_DESK_HINT = (
     "SHARED DESK (available from this chat via mcp__dourmouse__<name>): "
     "open_browser_pane or browser_open to show or drive a web page, "
+    "bookmark_add, bookmark_list and bookmark_open for the Browser panel's bookmarks, "
     "open_file_preview to show a pdf, image, audio, video, txt, md, csv, json "
     "or source file in the app's pane, and player_play, player_pause, "
     "player_seek, player_now_playing for the media player. "

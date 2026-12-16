@@ -70,7 +70,7 @@ def test_google_workspace_is_a_compatibility_name_only(registry):
     ("panel_control", "mac_operator"), ("dev_coding", "coder"), ("reviewer", "coder"),
     ("code_claude", "coder"), ("code_codex", "coder"), ("code_deepseek", "coder"),
     ("code_nvidia", "coder"), ("code_ollama", "coder"), ("freebuff", "coder"),
-    ("forex", "markets"), ("t212", "markets"), ("mt5", "markets"), ("news", "news_world"),
+    ("forex", "markets"), ("t212", "markets"), ("t212_monitor", "markets"), ("mt5", "markets"), ("news", "news_world"),
     ("worldmonitor", "news_world"), ("globe", "news_world"), ("music", "media"),
     ("design_3d", "media"), ("goals", "planner"), ("tasks", "planner"),
     ("companion", "orchestrator"), ("messenger", "orchestrator"),

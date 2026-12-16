@@ -1998,6 +1998,7 @@ class TestEndToEndThroughGeneralRoster:
             "worldmonitor",  # v5.12: global intelligence
             "forex",  # v6.0: forex-data pipeline telemetry
             "t212",  # v8.2: Trading 212 broker (demo/live, paper-first)
+            "t212_monitor",  # Trading 212 read-only monitor
             "mt5",  # v8.3: MetaTrader 5 paper broker (demo, no subscriptions)
             "docs",  # v5.x: Google Sheets/Drive link-shared access
             "browser",  # v5.25: real headless-Chrome agent (signup/login)
