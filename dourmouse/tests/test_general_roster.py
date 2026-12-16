@@ -355,6 +355,7 @@ class TestRosterShape:
             "worldmonitor",  # v5.12: global intelligence (markets/risk/conflict)
             "forex",  # v5.x: FX research/archive agents
             "mt5",  # v5.x: MetaTrader 5 broker ops
+            "t212_monitor",  # read-only Trading 212 portfolio monitor and alerts
             "t212",  # v5.x: Trading 212 broker ops
             "docs",  # v5.x: Google Sheets/Drive link-shared access
             "browser",  # v5.25: real headless-Chrome agent (signup/login)

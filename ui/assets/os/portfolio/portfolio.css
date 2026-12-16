@@ -1,0 +1,15 @@
+.pf { max-width: 760px; margin: 0 auto; padding: 24px 20px; font: 13px -apple-system, "SF Pro Text", system-ui, sans-serif; }
+.pf-head { display: flex; align-items: baseline; gap: 12px; }
+.pf-head h1 { font-size: 20px; font-weight: 600; margin: 0; }
+.pf-note { color: #8e8e93; flex: 1; }
+.pf-msg { color: #8e8e93; }
+.pf-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.pf-totals div { padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,.25); }
+.pf-totals small { display: block; color: #8e8e93; }
+.pf-totals b { font-size: 18px; font-weight: 600; }
+.pf-table { width: 100%; border-collapse: collapse; }
+.pf-table th { text-align: left; color: #8e8e93; font-weight: 500; padding: 6px 4px; }
+.pf-table td { padding: 8px 4px; border-top: 1px solid rgba(128,128,128,.2); }
+.pf-table td small { color: #8e8e93; display: block; }
+.up { color: #248a3d; } .down { color: #d70015; }
+@media (prefers-color-scheme: dark) { .up { color: #30d158; } .down { color: #ff453a; } }
