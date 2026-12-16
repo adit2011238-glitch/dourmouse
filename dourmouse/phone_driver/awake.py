@@ -17,6 +17,7 @@ from . import adb
 
 Runner = Callable[..., Any]
 
+SCREEN_TIMEOUT_MS = "600000"  # 10 minutes while the model works; the owner's own value is put back with the stay-awake setting
 STAY_ON_ALL = "7"  # 1 AC, 2 USB, 4 wireless charging
 IDLE_RESTORE_S = 120.0
 _lock = threading.RLock()
@@ -41,6 +42,16 @@ def _get_setting(serial: str, runner: Runner) -> str:
     return out if out.isdigit() else "0"
 
 
+def _get_timeout(serial: str, runner: Runner) -> str | None:
+    out = adb.run(["shell", "settings", "get", "system", "screen_off_timeout"], serial=serial, runner=runner, lenient=True).strip()
+    return out if out.isdigit() else None
+
+
+def _put_timeout(serial: str, value: str, runner: Runner) -> None:
+    if value.isdigit():
+        adb.run(["shell", "settings", "put", "system", "screen_off_timeout", value], serial=serial, runner=runner, lenient=True)
+
+
 def _put_setting(serial: str, value: str, runner: Runner) -> None:
     if value.isdigit():
         adb.run(["shell", "settings", "put", "global", "stay_on_while_plugged_in", value], serial=serial, runner=runner, lenient=True)
@@ -56,15 +67,25 @@ def keep_awake(serial: str, runner: Runner = subprocess.run, *, idle_s: float = 
             path = _state_file()
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps({"original": saved, "serial": serial}), encoding="utf-8")
+                path.write_text(json.dumps({"original": saved, "serial": serial, "timeout": _get_timeout(serial, runner)}), encoding="utf-8")
             except OSError:
                 pass
             _put_setting(serial, STAY_ON_ALL, runner)
+            # An unplugged phone ignores stay-awake and sleeps after 30 s mid-task: lengthen the timeout until the work is idle.
+            _put_timeout(serial, SCREEN_TIMEOUT_MS, runner)
         if _timer is not None:
             _timer.cancel()
         _timer = threading.Timer(idle_s, release_awake, args=(serial, runner))
         _timer.daemon = True
         _timer.start()
+
+
+def _read_saved_timeout() -> str | None:
+    try:
+        value = json.loads(_state_file().read_text(encoding="utf-8")).get("timeout")
+    except (OSError, ValueError):
+        return None
+    return str(value) if value else None
 
 
 def release_awake(serial: str, runner: Runner = subprocess.run) -> bool:
@@ -77,8 +98,11 @@ def release_awake(serial: str, runner: Runner = subprocess.run) -> bool:
         saved = _read_saved()
         if saved is None:
             return False
+        timeout = _read_saved_timeout()
         try:
             _put_setting(serial, saved, runner)
+            if timeout:
+                _put_timeout(serial, timeout, runner)
         except AppDriverError:
             return False
         try:

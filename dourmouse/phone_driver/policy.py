@@ -134,7 +134,7 @@ def check_drivable(package: str) -> None:
     if reason:
         raise AppDriverError("denied", f"{package} can never be driven: {reason}.")
     if not is_allowed(package):
-        raise AppDriverError("not_allowed", f"{package} is not on the phone allow list. Only the owner can allow an app; the model cannot.")
+        raise AppDriverError("not_allowed", f"{package} is not on the phone allow list (allow-all is off). Only the owner can allow an app; the model cannot.")
 
 
 def allow(package: str, label: str = "", by: str = "", minutes: float | None = None) -> dict[str, Any]:

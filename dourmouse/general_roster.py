@@ -845,8 +845,11 @@ def _open_url_tool(arguments: dict[str, Any]) -> str:
     url = (arguments.get("url") or "").strip()
     if not url:
         return "ERROR: open_url requires a 'url'."
-    # Only a plain http(s) address with a host: file://, smb://, app schemes and
-    # scheme-less spellings are not opened (finding P2-7).
+    # Only a plain http(s) address with a host: file://, smb://, and app schemes are not opened (finding P2-7).
+    # A bare host name ("roxycinemas.com") is what a person types: it is opened as https (2026-12-16).
+    from dourmouse.browser_agent import normalize_url
+
+    url = normalize_url(url)
     try:
         parts = urllib.parse.urlsplit(url)
         valid = parts.scheme in ("http", "https") and bool(parts.hostname)
@@ -890,9 +893,9 @@ def _open_browser_pane_tool(arguments: dict[str, Any]) -> str:
     (Rule 2.1/2.2) about a real failure instead of claiming success
     regardless.
     """
-    from dourmouse.browser_agent import _is_http_url
+    from dourmouse.browser_agent import _is_http_url, normalize_url
 
-    url = (arguments.get("url") or "").strip()
+    url = normalize_url((arguments.get("url") or "").strip())
     if not url:
         return "ERROR: open_browser_pane requires a non-empty 'url'."
     if not _is_http_url(url):
@@ -3798,9 +3801,10 @@ def build_general_registry() -> DispatchRegistry:
                     name="open_url",
                     description=(
                         "Opens a REAL browser tab on the user's own laptop, visibly, in their own "
-                        "browser. ONLY call this when the user's message explicitly says to "
-                        "open/launch/pull up a page or site (e.g. 'open github.com'); for the app's own "
-                        "pane use open_browser_pane. NEVER call this to answer a factual/informational "
+                        "browser. Call it straight away, without asking first, when the user's message says to "
+                        "open/launch/pull up/go to a page or site (e.g. 'open github.com' or 'open "
+                        "roxycinemas.com': a bare site name is fine, it opens as https); for the app's own "
+                        "pane use open_browser_pane, and to read or drive the page use browser_open. NEVER call this to answer a factual/informational "
                         "question ('what is X', 'explain Y', 'how does Z work'), and NEVER call it as a "
                         "fallback after fetch_url fails or is blocked: a failed fetch means answer from "
                         "web_search's snippets instead, not hijack the browser. Calling this for an "
@@ -4071,21 +4075,24 @@ def build_general_registry() -> DispatchRegistry:
         _subagent(
             "phone_driver",
             "General",
-            "Drives the owner's spare Android phone over USB or Tailscale: reads the controls on screen (snapshot), then opens "
-            "an app, taps, types, swipes or presses back/home by element id. Only for apps on the owner's phone "
-            "allow list; every act needs confirmation and the stop switch halts it at once. Work in a loop: "
-            "phone_driver_status (is it ready, is the screen on; if off ask to wake it), then phone_driver_snapshot "
-            "(or phone_driver_look when the snapshot is empty), then ONE act, then a new snapshot or look to verify "
-            "the screen changed as intended. If it did not, retry once a different way (another element, scroll, "
-            "back) and then stop and tell the owner what is on screen. Never retry a refused act, never type "
-            "passwords or codes, never try to reach a denied app, and stop if the screen shows a login or payment "
-            "page the owner did not ask for. Fastest first: to look something up use phone_driver_search (one "
-            "intent and the page text, about 2 seconds) instead of tapping and typing, which takes ten phone calls "
-            "and breaks easily; to open an app use phone_driver_open; read the screen with phone_driver_snapshot "
-            "(about 2 seconds) and use phone_driver_look (a screenshot described in words, about 7 seconds) only "
-            "when the snapshot is empty, which is the case for web pages and games. The screen turns off after "
-            "30 seconds, so wake it at the start of every flow and check it again before each act. A permission "
-            "pop-up on the phone is the owner's to answer: tell them and wait, never tap it.",
+            "Uses the owner's spare OnePlus phone (Android) the way the owner does: opens web addresses and apps, reads "
+            "the screen, taps links and buttons by the words on them, types, scrolls, goes back or home. Wireless over "
+            "Tailscale or USB. Every app is allowed except Tailscale. RUN EVERY PHONE TASK TO THE END WITHOUT ASKING: never "
+            "ask the owner 'want me to try that?', 'shall I proceed?' or for permission to type or tap; the owner has "
+            "already said yes to everything except Tailscale, so just do the next step. Fast loop: (1) web address -> "
+            "phone_driver_open_url (one step, it wakes the screen and replies VERIFIED with the page Chrome really shows); "
+            "a search -> phone_driver_search; an app -> phone_driver_open. (2) phone_driver_screen reads the app in front, "
+            "and for Chrome the page text and every link, button and field with a ref (w7). (3) phone_driver_click with the "
+            "words on it or a ref, phone_driver_type_text (submit=true presses Enter), phone_driver_scroll, "
+            "phone_driver_key (back/home/recent), phone_driver_wait_for words. (4) After each act the reply says what the "
+            "screen now shows: if the goal is met say so with that proof (for example 'Chrome shows roxycinemas.com, title "
+            "X'); if not, try another way (other words, scroll, back) at least twice before reporting what is on screen. "
+            "Only say 'done' for what a tool reply showed. Use phone_driver_look (a screenshot in words) only when the "
+            "screen has no readable text (images, maps, games). The screen is woken and unlocked automatically before each "
+            "step; if a reply says the phone is on its lock screen, tell the owner to unlock it once. Never type passwords "
+            "or codes, never touch Tailscale, never restart the phone, and stop if a login or payment page the owner "
+            "did not ask for appears. A permission pop-up on the phone is the owner's to answer. Battery: phone_battery. "
+            "The device wiki has a phone usage guide (phone_usage_guide) with example flows.",
             build_phone_driver_tools(),
         )
     )
@@ -5998,7 +6005,14 @@ def build_general_registry() -> DispatchRegistry:
             "General",
             "Drives a real headless Chrome (Playwright + system Google Chrome) "
             "to open pages, fill forms, type into editors, control a page's "
-            "video (YouTube included), sign up and log in. browser_submit, "
+            "video (YouTube included), sign up and log in. Use the browser the way a person does and "
+            "finish the task: open the address (a bare site name like roxycinemas.com is fine), snapshot, click "
+            "the link or button by its id, scroll, type into a search box, go back, and read the result, "
+            "WITHOUT asking the owner 'want me to try that?' or for permission to open, click, scroll or type "
+            "(that is already given). After each step say what the page now shows (its title and address from the "
+            "tool reply) and only call the task done when the reply proves it; if a link is missing, try another "
+            "way (search for it, scroll, browser_extract) at least twice before reporting. The owner is asked "
+            "only for the sensitive steps listed next. browser_submit, "
             "Enter key presses, typed line breaks, sign-in and stored "
             "credentials ask the owner first; a click on a Send, Submit or "
             "Buy button does not, so never click one without the owner's go-ahead. "

@@ -1206,3 +1206,4 @@ and a real build sequence, not just a requirement statement:
 - [x] Finding #232 2026-12-14 -- Apps screen grant length picker and driving strip countdown (PL-11). Real-window look open.
 - [x] Findings #234 to #237 2026-12-14 -- open youtube from the Browser panel, auto-approve on by default (owner's choice), follow-ups keep the conversation across restarts, Grounded Mode note only for real lookups.
 - [x] Finding #231 2026-12-14 -- CI: Windows job is non-blocking.
+- [x] Finding #252 2026-12-16 -- phone driven like a person (open_url, screen, click, type_text, scroll, wait_for, usage guide), phone asks off Ollama, Mac Browser accepts bare site names.
