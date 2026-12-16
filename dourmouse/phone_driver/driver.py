@@ -65,10 +65,8 @@ def snapshot(*, actor: str = "model", runner: Runner = subprocess.run) -> dict[s
     serial = _ready(runner)
     from dourmouse.phone_driver import awake
 
-    if adb.screen_on(serial, runner):
-        awake.keep_awake(serial, runner)  # an awake phone stays awake while the model works
-    if not adb.screen_on(serial, runner):
-        raise AppDriverError("not_running", "the phone screen is off. Waking it is an act that asks the owner (phone_driver_key wake).")
+    if not awake.ready_screen(serial, runner):  # wakes, unlocks (Smart Lock permitting) and keeps the screen on
+        raise AppDriverError("not_running", "the phone is on its lock screen and Smart Lock did not open it. The owner must unlock it once; then ask again.")
     package = _front(serial, runner)
     elements = adb.dump_ui(serial, runner)
     for el in elements:
@@ -89,12 +87,14 @@ def snapshot(*, actor: str = "model", runner: Runner = subprocess.run) -> dict[s
 
 
 def look(question: str = "", *, actor: str = "model", runner: Runner = subprocess.run, describe_fn=None) -> str:
+    from dourmouse.phone_driver import awake
+
     """Describe the phone screen in words from a screenshot, for what the control tree cannot show (images, canvas,
     web views). Same gate as a snapshot: an allowed app in front, screen on. The image goes to the Claude CLI with
     tools off (``phone.eyes``) and is not stored."""
     serial = _ready(runner)
-    if not adb.screen_on(serial, runner):
-        raise AppDriverError("not_running", "the phone screen is off. Waking it is an act that asks the owner (phone_driver_key wake).")
+    if not awake.ready_screen(serial, runner):
+        raise AppDriverError("not_running", "the phone is on its lock screen and Smart Lock did not open it. The owner must unlock it once; then ask again.")
     package = _front(serial, runner)
     png = adb.screenshot_png(serial, runner)
     if adb.foreground_package(serial, runner) != package:
@@ -200,7 +200,10 @@ def press_key(key: str, *, dry_run: bool = False, actor: str = "model", runner: 
         return {"dry_run": True, "detail": f"DRY RUN, nothing done: would press {key} on the phone"}
     safety.begin_action("phone", f"key {key}")
     try:
-        adb.keyevent(serial, name, runner)
+        if name == "KEYCODE_WAKEUP":
+            adb.wake(serial, runner)
+        else:
+            adb.keyevent(serial, name, runner)
     finally:
         safety.end_action()
     safety.audit("executed", "phone.key", {"key": key}, actor)
@@ -219,10 +222,10 @@ def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runne
     serial = _ready(runner)
     if dry_run:
         return {"dry_run": True, "detail": f"DRY RUN, nothing done: would open {package} on the phone"}
-    if not adb.screen_on(serial, runner):
-        raise AppDriverError("not_running", "the phone screen is off; wake it first (phone_driver_key wake).")
-    safety.begin_action(f"phone:{package}", "open")
     _awake(serial, runner)  # opening was approved: wake the screen and keep it awake
+    if not adb.screen_on(serial, runner):
+        raise AppDriverError("not_running", "the phone screen is off and did not wake; wake it first (phone_driver_key wake).")
+    safety.begin_action(f"phone:{package}", "open")
     try:
         adb.launch(serial, package, runner)
         for _ in range(8):
@@ -235,3 +238,112 @@ def open_app(package: str, *, dry_run: bool = False, actor: str = "model", runne
         safety.end_action()
     safety.audit("executed", "phone.open", {"package": package}, actor)
     return {"dry_run": False, "detail": f"opened {package} on the phone"}
+
+
+CHROME = "com.android.chrome"
+SEARCH_URL = "https://www.google.com/search?q="
+MAX_QUERY = 200
+
+
+def search_web(query: str, *, dry_run: bool = False, actor: str = "model", runner: Runner = subprocess.run) -> dict[str, Any]:
+    """Search Google in Chrome on the phone with one intent, then read the results.
+
+    Tapping the address bar and typing takes about ten phone calls and breaks when another tab or a prompt is in the
+    way. One ``am start`` with the search address is a single call. Same gate as any act: Chrome must be allowed, the
+    screen on, and the query must not look like a password or key. The page text is scrubbed like a snapshot.
+    """
+    from urllib.parse import quote_plus
+
+    query = " ".join((query or "").split())
+    if not query or len(query) > MAX_QUERY:
+        raise AppDriverError("invalid", f"the search must be 1 to {MAX_QUERY} characters")
+    safety.check_typed_text(query, None)
+    policy.check_drivable(CHROME)
+    serial = _ready(runner)
+    if dry_run:
+        return {"dry_run": True, "detail": f"DRY RUN, nothing done: would search Google for {query!r} in Chrome on the phone", "results": []}
+    _awake(serial, runner)  # the search itself was approved; Smart Lock opens a trusted phone
+    if not adb.screen_on(serial, runner):
+        raise AppDriverError("not_running", "the phone screen is off and did not wake.")
+    from dourmouse.phone_driver import awake as _aw
+
+    if _aw.keyguard_showing(serial, runner):
+        # Seen live 2026-12-16: the page loads hidden behind the lock screen and Chrome times out. Never bypass the lock.
+        raise AppDriverError("not_running", "the phone is on its lock screen and Smart Lock did not open it. Unlock it once, then ask again.")
+    safety.begin_action(f"phone:{CHROME}", "search")
+    try:
+        adb.view_url(serial, SEARCH_URL + quote_plus(query), CHROME, runner)
+        lines = _read_results(serial, runner)
+    finally:
+        safety.end_action()
+    safety.audit("executed", "phone.search", {"query": query[:80]}, actor)
+    return {"dry_run": False, "detail": f"searched Google for {query!r} in Chrome on the phone", "results": lines}
+
+
+def _read_results(serial: str, runner: Runner) -> list[str]:
+    """The results page text. Chrome's DevTools socket gives it in about a second; when that is not reachable the
+    control tree is read, and failing that a screenshot is described."""
+    from dourmouse.phone_driver import cdp
+
+    why = ""
+    try:
+        text = _devtools_text(serial, runner, cdp)
+    except AppDriverError as exc:
+        text, why = "", str(exc)
+    if text:
+        return cdp.clean_results(safety.scrub(text) or "")
+    lines: list[str] = []
+    for _ in range(8):
+        time.sleep(1.5)
+        if not adb.screen_on(serial, runner):  # the phone sleeps after 30 seconds; the search is still in progress
+            adb.wake(serial, runner)
+            continue
+        if adb.foreground_package(serial, runner) != CHROME:
+            continue
+        tree = adb.dump_ui(serial, runner)
+        if any(e["resource"] == "url_bar" and "google.com/search" in (e["title"] + e["description"]) for e in tree):
+            lines = _page_lines(tree)
+            break
+    else:
+        from dourmouse.phone_driver import awake
+
+        front = adb.foreground_package(serial, runner) or "nothing readable"
+        state = "on the lock screen" if awake.keyguard_showing(serial, runner) else f"showing {front}"
+        raise AppDriverError("failed", f"Chrome did not show the search results: the phone is {state}"
+                                       + (f" (DevTools: {why})" if why else "") + ".")
+    if len(lines) < 4:  # Chrome keeps web content out of the control tree: read the screenshot instead
+        png = adb.screenshot_png(serial, runner)
+        from dourmouse.phone import eyes
+
+        try:
+            lines = [safety.scrub(eyes.look(png, "Read this Google results page: first the answer or AI overview text if there is one, then each visible result as a title and a few words, one per line. No other text.")) or ""]
+        except eyes.EyesError as exc:
+            raise AppDriverError("failed", str(exc)) from exc
+    return lines
+
+
+def _devtools_text(serial: str, runner: Runner, cdp) -> str:
+    """Wait for the search tab Dourmouse just opened and read its text. The tab is left open."""
+    with cdp.forwarded(serial, None if runner is subprocess.run else runner) as port:
+        for _ in range(10):
+            mine = [t for t in cdp.tabs(port) if "google.com/search" in t.get("url", "")]
+            if mine:
+                tab = mine[0]
+                text = cdp.page_text(port, tab["id"])
+                if text.lstrip().startswith(("This site can’t be reached", "This site can't be reached")):
+                    raise AppDriverError("failed", "Chrome on the phone could not reach Google (" + " ".join(text.split())[:120] + ").")
+                if len(text) > 300:
+                    return text  # the tab stays open: the owner may want to read the page too
+            time.sleep(0.8)
+    return ""
+
+
+
+def _page_lines(elements: list[dict[str, Any]], limit: int = 25) -> list[str]:
+    seen: list[str] = []
+    for el in elements:
+        for text in (el["title"], el["description"]):
+            text = safety.scrub(text) or ""
+            if len(text) >= 12 and text not in seen and "search?q=" not in text:
+                seen.append(text[:160])
+    return seen[:limit]

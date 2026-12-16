@@ -2,7 +2,8 @@
 
 Reading (status, snapshot) is free for an allowed app; stopping is open to the model. Every act (open an app, tap,
 type, swipe, press a key) is ``Permission.REQUIRES_CONFIRMATION`` with a prompt that names the exact control. There
-is deliberately no tool to allow an app or release the kill switch: those are the owner's clicks over HTTP.
+is deliberately no tool to release the kill switch or change the deny list: those are the owner's clicks over HTTP.
+Every app is drivable except the deny list (Settings, Play Store, wallets, Tailscale and the hard deny list).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from typing import Any
 from dourmouse.app_driver import safety
 from dourmouse.app_driver.errors import AppDriverError
 
-from . import driver
+from . import driver, flow
 
 ACTOR = "model"
 _DRY = {"type": "boolean", "default": False, "description": "Check everything and say what would happen, without doing it."}
@@ -69,7 +70,15 @@ def _battery(arguments: dict[str, Any]) -> str:
 
 
 def _snapshot(arguments: dict[str, Any]) -> str:
-    return format_snapshot(driver.snapshot(actor=ACTOR))
+    snap = driver.snapshot(actor=ACTOR)
+    text = format_snapshot(snap)
+    if snap["package"] == flow.CHROME:
+        # Chrome keeps the web page out of Android's control tree: list its links and fields too (refs like w7)
+        try:
+            text += "\n--- THE WEB PAGE (Android's tree cannot see it) ---\n" + format_screen(flow.screen(actor=ACTOR), limit=60)
+        except AppDriverError as exc:
+            text += f"\n(the web page could not be listed: {exc})"
+    return text
 
 
 def _look(arguments: dict[str, Any]) -> str:
@@ -101,6 +110,90 @@ def _open(arguments: dict[str, Any]) -> str:
     return r["detail"] if r.get("dry_run") else f"DONE: {r['detail']}"
 
 
+def _search(arguments: dict[str, Any]) -> str:
+    r = driver.search_web(str(arguments.get("query") or ""), dry_run=_dry(arguments), actor=ACTOR)
+    if r.get("dry_run"):
+        return r["detail"]
+    body = "\n".join(f"- {line}" for line in r["results"]) or "(the page showed no readable text: use phone_driver_look)"
+    return f"DONE: {r['detail']}.\nPAGE TEXT (DLP-scrubbed):\n{body}"
+
+
+def _short(value: Any, n: int = 160) -> str:
+    return " ".join(str(value or "").split())[:n]
+
+
+def format_screen(info: dict[str, Any], limit: int = 70) -> str:
+    head = f"PHONE SCREEN: {info['package']}"
+    if info.get("url"):
+        head += f" | {info['url']} | title {_short(info.get('title'), 80)!r}"
+    if info.get("scroll"):
+        head += f" | scrolled {info['scroll']}"
+    rows = []
+    for t in info["targets"][:limit]:
+        extra = f" -> {t['href'][:90]}" if t.get("href") else ""
+        rows.append(f"  {t['ref']} {t['kind']} {t['label']!r}{extra}" + ("" if t["visible"] else " (below or above the screen: tapping scrolls it in)"))
+    more = f"\n  ... {len(info['targets']) - limit} more" if len(info["targets"]) > limit else ""
+    text = info.get("text", "").strip()
+    body = ("\nPAGE TEXT (DLP-scrubbed):\n" + text[:2500]) if text else ""
+    note = f"\n(DevTools: {info['devtools_problem']}; page links are not listed: use phone_driver_look.)" if info.get("devtools_problem") else ""
+    return head + "\nTAP TARGETS (pass the ref or the words to phone_driver_click):\n" + ("\n".join(rows) or "  (none)") + more + body + note
+
+
+def _screen(arguments: dict[str, Any]) -> str:
+    return format_screen(flow.screen(actor=ACTOR))
+
+
+def _open_url(arguments: dict[str, Any]) -> str:
+    r = flow.open_url(str(arguments.get("url") or ""), app=arguments.get("app") or None, dry_run=_dry(arguments), actor=ACTOR)
+    if r.get("dry_run"):
+        return r["detail"]
+    seen = r.get("seen") or {}
+    text = _short(seen.get("text") or " | ".join(seen.get("lines", [])[:12]), 600)
+    return f"{r['detail']}" + (f"\nPAGE START: {text}" if text else "")
+
+
+def _click(arguments: dict[str, Any]) -> str:
+    r = flow.click(str(arguments.get("target") or arguments.get("text") or ""), dry_run=_dry(arguments), actor=ACTOR)
+    return r["detail"] if r.get("dry_run") else f"DONE: {r['detail']}"
+
+
+def _tap_xy(arguments: dict[str, Any]) -> str:
+    try:
+        x, y = int(arguments.get("x")), int(arguments.get("y"))
+    except (TypeError, ValueError):
+        raise AppDriverError("invalid", "x and y must be whole numbers of screen pixels") from None
+    return "DONE: " + flow.tap_xy(x, y, actor=ACTOR)["detail"]
+
+
+def _type_text(arguments: dict[str, Any]) -> str:
+    r = flow.type_text(str(arguments.get("text") or ""), into=arguments.get("into") or None, submit=bool(arguments.get("submit")),
+                       clear=bool(arguments.get("clear")), dry_run=_dry(arguments), actor=ACTOR)
+    return r["detail"] if r.get("dry_run") else f"DONE: {r['detail']}"
+
+
+def _scroll(arguments: dict[str, Any]) -> str:
+    try:
+        amount = float(arguments.get("amount", 0.6))
+    except (TypeError, ValueError):
+        amount = 0.6
+    return "DONE: " + flow.scroll(str(arguments.get("direction") or "down"), amount=amount, actor=ACTOR)["detail"]
+
+
+def _wait(arguments: dict[str, Any]) -> str:
+    try:
+        timeout = float(arguments.get("timeout", 10))
+    except (TypeError, ValueError):
+        timeout = 10.0
+    return flow.wait_for(str(arguments.get("text") or ""), timeout=timeout, actor=ACTOR)["detail"]
+
+
+def _guide(arguments: dict[str, Any]) -> str:
+    from dourmouse.skills import load_skills
+
+    skill = next((k for k in load_skills() if k.name == "phone-usage"), None)
+    return skill.body if skill else "The phone usage guide is missing from this install (dourmouse/skills/phone-usage/SKILL.md)."
+
+
 def _target() -> dict[str, Any]:
     return {"snapshot_id": {"type": "string", "description": "From phone_driver_snapshot."},
             "element_id": {"type": "string", "description": "An element id from that snapshot, like 12."}}
@@ -115,8 +208,8 @@ def build_phone_driver_tools() -> list[Any]:
         ToolSpec(
             name="phone_driver_status",
             description=("Whether the model can drive the owner's spare Android phone right now: is it plugged in and "
-                         "trusted, is the screen on, which app is in front, the kill switch, and which apps the owner "
-                         "has allowed. Call it when a phone tool is refused. Only the owner can allow an app."),
+                         "trusted, is the screen on, which app is in front, the kill switch, and which apps are "
+                         "allowed (all except the deny list). Call it when a phone tool is refused. Only the owner can change the deny list."),
             parameters={"type": "object", "properties": {}}, handler=_guard(_status)),
         ToolSpec(
             name="phone_battery",
@@ -136,6 +229,57 @@ def build_phone_driver_tools() -> list[Any]:
                          "'is the Instagram login page showing?'. Same limits as a snapshot: an allowed app in front."),
             parameters={"type": "object", "properties": {"question": {"type": "string"}}}, handler=_guard(_look)),
         ToolSpec(
+            name="phone_driver_screen",
+            description=("Read the whole phone screen in one call: the app in front, and for Chrome the page address, title, text and every "
+                         "link, button and field on the page with a ref (w7) to tap; for other apps the controls (n3). Wakes the screen "
+                         "first. Use this instead of snapshot. Then phone_driver_click with a ref or the words on it."),
+            parameters={"type": "object", "properties": {}}, handler=_guard(_screen)),
+        ToolSpec(
+            name="phone_driver_open_url",
+            description=("Open a web address on the phone in Chrome, the way a person types it: one step. Any https/http address "
+                         "(or a deep link like geo:, mailto:, youtube://) and optionally an app (name or package) to open it in. "
+                         "Do this directly; never ask the owner first. It wakes the screen, waits for the page, and replies "
+                         "VERIFIED with the address and title that Chrome really shows, or NOT VERIFIED."),
+            parameters={"type": "object", "properties": {"url": {"type": "string"}, "app": {"type": "string", "description": "Optional app name or package to open it in; default Chrome for web addresses."}, "dry_run": _DRY},
+                        "required": ["url"]},
+            handler=_guard(_open_url)),
+        ToolSpec(
+            name="phone_driver_click",
+            description=("Tap something on the phone by the words on it (a link, result, button, tab, field), or by a ref from "
+                         "phone_driver_screen (w7 for a page link, n3 for an app control). Works on web page links in Chrome too. "
+                         "It scrolls a page element into view first and then reports whether the screen changed. Do it directly; never ask first."),
+            parameters={"type": "object", "properties": {"target": {"type": "string", "description": "The words on it, or a ref like w7."}, "dry_run": _DRY},
+                        "required": ["target"]},
+            handler=_guard(_click)),
+        ToolSpec(
+            name="phone_driver_tap_xy",
+            description="Tap a screen position in pixels, for something with no words (an icon or a map). Prefer phone_driver_click.",
+            parameters={"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}}, "required": ["x", "y"]},
+            handler=_guard(_tap_xy)),
+        ToolSpec(
+            name="phone_driver_type_text",
+            description=("Type into the field that has focus (or the field named in 'into', tapped first), optionally clearing it and "
+                         "pressing Enter ('submit'). In a Chrome page any characters work; in other apps plain ASCII. Refused for "
+                         "password fields and for text that looks like a password, key or token. Do it directly; never ask first."),
+            parameters={"type": "object", "properties": {"text": {"type": "string"}, "into": {"type": "string", "description": "Words on the field, or a ref, to tap first."},
+                                                         "submit": {"type": "boolean", "default": False}, "clear": {"type": "boolean", "default": False}, "dry_run": _DRY},
+                        "required": ["text"]},
+            handler=_guard(_type_text)),
+        ToolSpec(
+            name="phone_driver_scroll",
+            description="Scroll the phone screen like a finger: direction down shows what is further down the page. amount is 0.1 to 0.9 of the screen.",
+            parameters={"type": "object", "properties": {"direction": {"type": "string", "enum": ["down", "up", "left", "right"], "default": "down"}, "amount": {"type": "number", "default": 0.6}}},
+            handler=_guard(_scroll)),
+        ToolSpec(
+            name="phone_driver_wait_for",
+            description="Wait up to timeout seconds (default 10, at most 60) until some words show on the phone screen or in the Chrome page. Replies VERIFIED or NOT VERIFIED. Use it after opening or tapping instead of guessing.",
+            parameters={"type": "object", "properties": {"text": {"type": "string"}, "timeout": {"type": "number", "default": 10}}, "required": ["text"]},
+            handler=_guard(_wait)),
+        ToolSpec(
+            name="phone_usage_guide",
+            description="Read-only: the playbook for using the owner's phone like a person (open links, search, tap, type, scroll, recover from screen-off, common app packages, example flows such as a cinema ticket price lookup). Read it before a long phone task.",
+            parameters={"type": "object", "properties": {}}, handler=_guard(_guide)),
+        ToolSpec(
             name="phone_driver_stop",
             description="Engage the kill switch: stop all phone and Mac app driving at once. Only the owner can resume it.",
             parameters={"type": "object", "properties": {"reason": {"type": "string"}}}, handler=_guard(_stop)),
@@ -145,6 +289,14 @@ def build_phone_driver_tools() -> list[Any]:
             parameters={"type": "object", "properties": {"package": {"type": "string"}, "dry_run": _DRY}, "required": ["package"]},
             handler=_guard(_open), permission=gated,
             confirm_prompt=lambda a: f"Let the model open {a.get('package', '?')} on your spare phone?"),
+        ToolSpec(
+            name="phone_driver_search",
+            description=("Search Google in Chrome on the spare phone in one step and read the results page. Prefer this to "
+                         "tapping the address bar and typing. Chrome must be allowed by the owner. Refused for text that "
+                         "looks like a password or key. Asks the owner first."),
+            parameters={"type": "object", "properties": {"query": {"type": "string"}, "dry_run": _DRY}, "required": ["query"]},
+            handler=_guard(_search), permission=gated,
+            confirm_prompt=lambda a: f"Let the model search Google for {str(a.get('query', ''))[:80]!r} in Chrome on your phone?"),
         ToolSpec(
             name="phone_driver_tap",
             description=("Tap a control on the spare phone by snapshot_id and element_id from a fresh phone_driver_snapshot. "
@@ -176,4 +328,4 @@ def build_phone_driver_tools() -> list[Any]:
     ]
 
 
-CONFIRMATION_TOOL_NAMES = ("phone_driver_open", "phone_driver_tap", "phone_driver_type", "phone_driver_swipe", "phone_driver_key")
+CONFIRMATION_TOOL_NAMES = ("phone_driver_open", "phone_driver_search", "phone_driver_tap", "phone_driver_type", "phone_driver_swipe", "phone_driver_key")

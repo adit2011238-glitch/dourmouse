@@ -1207,3 +1207,4 @@ and a real build sequence, not just a requirement statement:
 - [x] Findings #234 to #237 2026-12-14 -- open youtube from the Browser panel, auto-approve on by default (owner's choice), follow-ups keep the conversation across restarts, Grounded Mode note only for real lookups.
 - [x] Finding #231 2026-12-14 -- CI: Windows job is non-blocking.
 - [x] Finding #253 2026-12-16 -- Google sign-in for the Browser page through the Dourmouse Chrome (sign in by hand, then Connect the AI). Not tried with a real account yet.
+- [x] Finding #252 2026-12-16 -- phone driven like a person (open_url, screen, click, type_text, scroll, wait_for, usage guide), phone asks off Ollama, Mac Browser accepts bare site names.
