@@ -3499,6 +3499,9 @@ def _host_is_internal(host: str, port: int) -> bool:
 def _url_gate(spec_name: str, url: str, actor: str) -> tuple[str, str] | None:
     import urllib.parse as _up
 
+    from dourmouse.browser_agent import normalize_url
+
+    url = normalize_url(url)  # "roxycinemas.com" is what a person types: https (2026-12-16). Checks below still apply.
     try:
         parts = _up.urlsplit(url.strip())
         port = parts.port or (443 if parts.scheme == "https" else 80)
@@ -4036,7 +4039,10 @@ _agent_split_cache: dict[str, str] | None = None
 #: voice) — none of which were real. A live web page is exactly the
 #: "hallucinated answer is worse than a slow one" case this list exists
 #: for; browsing without ever actually looking is the whole failure mode.
-_HEAVY_WORKFLOW_AGENT_MARKERS = ("code_", "cn_", "research", "atlas_", "worldmonitor", "browser")
+#: "phone_driver" (2026-12-16): the observe-act loop on the owner's phone needs a model that follows many tool
+#: calls in a row and never ends a turn asking "want me to try that?"; the roster's default Ollama Cloud backend answered
+#: 402 (no credit) on a phone ask. A phone turn stays on Claude, with the usual fallback to Gemini if Claude fails.
+_HEAVY_WORKFLOW_AGENT_MARKERS = ("code_", "cn_", "research", "atlas_", "worldmonitor", "browser", "phone_driver")
 
 
 def _is_heavy_workflow_agent(agent_name: str | None) -> bool:
