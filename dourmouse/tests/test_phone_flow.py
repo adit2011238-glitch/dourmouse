@@ -11,7 +11,7 @@ import pytest
 
 from dourmouse.app_driver import safety
 from dourmouse.app_driver.errors import AppDriverError
-from dourmouse.phone_driver import adb, awake, cdp, flow, names, policy, tools
+from dourmouse.phone_driver import adb, awake, cdp, flow, names, tools
 
 CHROME = "com.android.chrome"
 REAL_TAP_CSS = cdp.tap_css
@@ -44,6 +44,10 @@ class Phone:
         out = ""
         if args[:2] == ["devices", "-l"]:
             out = "List of devices attached\nSER1\tdevice usb:1 model:ONEPLUS_A6010\n"
+        elif len(args) == 2 and args[0] == "shell" and "mWakefulness=" in args[1] and "mCurrentFocus" in args[1]:
+            out = self(["adb", "shell", "dumpsys", "power"]).stdout + "\n" + self(["adb", "shell", "dumpsys", "window"]).stdout
+            self.calls.pop()
+            self.calls.pop()
         elif args[:3] == ["shell", "dumpsys", "power"]:
             out = "mWakefulness=Awake"
         elif args[:3] == ["shell", "dumpsys", "window"]:

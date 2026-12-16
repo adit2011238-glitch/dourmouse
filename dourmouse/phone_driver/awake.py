@@ -125,11 +125,13 @@ def ready_screen(serial: str, runner: Runner = subprocess.run, *, sleep: Callabl
     nap = sleep or time.sleep
     keep_awake(serial, runner)
     for _ in range(2):
-        if adb.screen_on(serial, runner) and not keyguard_showing(serial, runner):
+        st = adb.state(serial, runner)  # one call: screen, lock screen, app in front
+        if st["awake"] and not st["keyguard"]:
             return True
         adb.wake(serial, runner)  # wakes and asks Android to dismiss the keyguard; Smart Lock decides whether it opens
-        nap(1.0)
-    return adb.screen_on(serial, runner) and not keyguard_showing(serial, runner)
+        nap(0.6)
+    st = adb.state(serial, runner)
+    return st["awake"] and not st["keyguard"]
 
 
 def parse_battery(text: str) -> dict[str, Any]:

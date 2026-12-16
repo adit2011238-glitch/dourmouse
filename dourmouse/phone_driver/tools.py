@@ -159,7 +159,7 @@ def _click(arguments: dict[str, Any]) -> str:
 
 def _tap_xy(arguments: dict[str, Any]) -> str:
     try:
-        x, y = int(arguments.get("x")), int(arguments.get("y"))
+        x, y = int(arguments.get("x") or ""), int(arguments.get("y") or "")
     except (TypeError, ValueError):
         raise AppDriverError("invalid", "x and y must be whole numbers of screen pixels") from None
     return "DONE: " + flow.tap_xy(x, y, actor=ACTOR)["detail"]

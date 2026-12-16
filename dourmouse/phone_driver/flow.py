@@ -109,8 +109,9 @@ def _native_lines(elements: list[dict[str, Any]], limit: int = 40) -> list[str]:
 
 def observe(serial: str, runner: Runner = subprocess.run, *, with_text: bool = True) -> dict[str, Any]:
     """What is on the phone now: app, and for Chrome the page address, title and text; otherwise the screen's words."""
-    package = adb.foreground_package(serial, runner)
-    info: dict[str, Any] = {"package": package, "screen_on": adb.screen_on(serial, runner)}
+    st = adb.state(serial, runner)  # one adb call for screen and app in front
+    package = st["package"]
+    info: dict[str, Any] = {"package": package, "screen_on": st["awake"]}
     if not package:
         return info
     if package == CHROME:
@@ -119,9 +120,12 @@ def observe(serial: str, runner: Runner = subprocess.run, *, with_text: bool = T
                 if ch.tab:
                     info["url"] = ch.tab.get("url", "")
                     info["title"] = _scrub(ch.tab.get("title", ""))
-                    info["loading"] = ch.eval("document.readyState") == "loading"
+                    page = ch.eval("({s:document.readyState,t:document.body?document.body.innerText.slice(0,%d):''})" % MAX_TEXT)
+                    if not isinstance(page, dict):  # older fakes and odd pages answer with a bare value
+                        page = {"s": page, "t": ""}
+                    info["loading"] = page.get("s") == "loading"
                     if with_text:
-                        info["text"] = _scrub((ch.eval("document.body?document.body.innerText:''") or "")[:MAX_TEXT])
+                        info["text"] = _scrub(str(page.get("t") or "")[:MAX_TEXT])
                     return info
         except AppDriverError as exc:
             info["devtools_problem"] = str(exc)
@@ -363,7 +367,7 @@ def click(ref_or_text: str, *, actor: str = ACTOR, dry_run: bool = False, runner
             else:
                 if el["secure"]:
                     raise AppDriverError("denied", "that is a password field and is not tapped by the model")
-                adb.tap(serial, *el["center"], runner)
+                adb.tap(serial, el["center"][0], el["center"][1], runner)
                 label = el["title"] or el["description"] or el["resource"]
         time.sleep(0.9)
     finally:

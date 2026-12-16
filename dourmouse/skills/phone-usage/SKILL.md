@@ -51,3 +51,32 @@ com.oneplus.calculator, Clock com.oneplus.deskclock. `phone_driver_open "camera"
 - Tapping did nothing: read the screen; a pop-up may be on top. Close it (click "Close" or "x") and retry.
 - Image-only screen (map, game, canvas): phone_driver_look describes a screenshot; tap with phone_driver_tap_xy.
 - A pop-up from Android itself (permission): tell the owner, do not tap it.
+
+## Speed: where the time goes (measured live on the OnePlus 6T over Tailscale)
+| Step | Cost |
+|---|---|
+| `adb shell echo` (warm link) | about 0.05 s |
+| Device pick, cold / cached | 8 s (old) / 0.08 s, then free for 30 s |
+| Screen on + lock screen + app in front, as 3 calls / 1 combined call | about 0.5 s / 0.27 s |
+| Wake and unlock when the screen was off | about 5 s (one time, then kept on) |
+| UI tree dump (`uiautomator dump`) | 2.2 to 2.6 s: the slowest step, skip it in Chrome |
+| Screenshot | 0.45 to 0.57 s |
+| `input tap` / `input text` | 0.8 to 1.2 s each (a Java process starts per call) |
+| Chrome DevTools: forward, find tab, one eval | 0.8 to 1.3 s |
+
+Tactics, fastest first:
+1. In Chrome use DevTools (`screen` and `click` read the page, not the tree). Never dump the UI tree for a web page.
+2. Open pages with `open_url` (one intent) and search with `phone_driver_search`; never type into the address bar.
+   Both reuse one Chrome tab, so the phone does not pile up tabs.
+3. Do not take screenshots to read text. `screen` and `observe` return words. Screenshot only for canvases and images.
+4. Chain what you already know: one `click`, then read the reply (it already reports the new address); do not call
+   `screen` between a click and a read.
+5. Do not add waits. `open_url` and `click` already wait for the page to load; `wait_for` only for a word you expect.
+6. Keep adb warm: the phone is picked once and remembered for 30 seconds; keep the screen on (stay-awake is set for you).
+
+## Failure modes seen
+- Lock screen after leaving the trusted place (Smart Lock revokes trust): tell the owner, never bypass.
+- Floating "Quick Book" or sticky bars cover a button: scroll the target to the middle, then click; if it still reports
+  covered, close the bar or pick another way. Never tap blind.
+- A collapsed menu link reports hidden: open the menu first.
+- Cookie banners: pick reject or accept-necessary-only.
