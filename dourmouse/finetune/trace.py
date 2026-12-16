@@ -102,6 +102,8 @@ def phone_observation(info: dict[str, Any]) -> dict[str, Any]:
     if info.get("url"):
         obs["host"] = _host(str(info["url"]))
         obs["page_tag"] = apps.web_tag(str(info["url"]))
+        if obs["tag"] == "chrome" and obs["page_tag"] in ("classroom", "mail", "messaging", "docs", "video"):
+            obs["tag"] = obs["page_tag"]  # a web app inside Chrome is tagged as that app
     return obs
 
 

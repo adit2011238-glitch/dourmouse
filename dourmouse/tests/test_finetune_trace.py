@@ -132,3 +132,9 @@ def test_app_tags():
     assert apps.phone_tag("com.android.documentsui") == "files"
     assert apps.web_tag("https://classroom.google.com/c/123") == "classroom"
     assert apps.web_tag("example.org") == "web_other"
+
+
+def test_a_web_app_in_chrome_is_tagged_as_that_app():
+    obs = trace.phone_observation({"package": "com.android.chrome", "url": "https://classroom.google.com/h", "targets": []})
+    assert obs["tag"] == "classroom" and obs["host"] == "classroom.google.com"
+    assert trace.phone_observation({"package": "com.android.chrome", "url": "https://example.com/", "targets": []})["tag"] == "chrome"
