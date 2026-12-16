@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 from dourmouse.app_driver import safety
 from dourmouse.app_driver.errors import AppDriverError
 
-from . import adb, awake, cdp, policy
+from . import adb, awake, cdp, policy, reply_guard
 
 CHROME = "com.android.chrome"
 ACTOR = "model"
@@ -367,6 +367,7 @@ def click(ref_or_text: str, *, actor: str = ACTOR, dry_run: bool = False, runner
             else:
                 if el["secure"]:
                     raise AppDriverError("denied", "that is a password field and is not tapped by the model")
+                reply_guard.check_tap(package, el["title"] or el["description"], el["resource"])  # a held Send raises
                 adb.tap(serial, el["center"][0], el["center"][1], runner)
                 label = el["title"] or el["description"] or el["resource"]
         time.sleep(0.9)
@@ -462,13 +463,18 @@ def type_text(text: str, *, into: str | None = None, submit: bool = False, clear
             if clear:
                 adb.run(["shell", "input", "keyevent", "KEYCODE_MOVE_END"] + ["KEYCODE_DEL"] * 60, serial=serial, runner=runner)
             _type_native(serial, text, runner)
-        if submit:
+        draft = reply_guard.hold_submit(package, len(text)) if submit else None
+        if submit and draft is None:
             time.sleep(0.2)
             adb.keyevent(serial, "KEYCODE_ENTER", runner)
             time.sleep(0.9)
     finally:
         safety.end_action()
-    safety.audit("executed", "phone.type_text", {"package": package, "chars": len(text)}, actor)
+    safety.audit("executed", "phone.type_text", {"package": package, "chars": len(text), "drafted": bool(draft)}, actor)
+    if draft:
+        return {"dry_run": False, "drafted": True, "draft": draft, "now": observe(serial, runner),
+                "detail": f"DRAFTED, not sent: typed {len(text)} characters into {where} and did NOT press Enter. Reply mode is draft_first, so "
+                          f"this reply waits for the owner's OK (draft {draft['id']} in {package}). Tell the owner it is waiting, then stop."}
     after = observe(serial, runner)
     hay = after.get("text", "") + after.get("url", "") + " ".join(after.get("lines", []))
     shown = text[:30] in hay

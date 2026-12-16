@@ -14,6 +14,8 @@ from typing import Any
 from dourmouse.app_driver import safety
 from dourmouse.app_driver.errors import AppDriverError
 
+from dourmouse.finetune import trace as _trace
+
 from . import driver, flow
 
 ACTOR = "model"
@@ -71,6 +73,7 @@ def _battery(arguments: dict[str, Any]) -> str:
 
 def _snapshot(arguments: dict[str, Any]) -> str:
     snap = driver.snapshot(actor=ACTOR)
+    _trace.observe_phone(snap)
     text = format_snapshot(snap)
     if snap["package"] == flow.CHROME:
         # Chrome keeps the web page out of Android's control tree: list its links and fields too (refs like w7)
@@ -140,7 +143,9 @@ def format_screen(info: dict[str, Any], limit: int = 70) -> str:
 
 
 def _screen(arguments: dict[str, Any]) -> str:
-    return format_screen(flow.screen(actor=ACTOR))
+    info = flow.screen(actor=ACTOR)
+    _trace.observe_phone(info)
+    return format_screen(info)
 
 
 def _open_url(arguments: dict[str, Any]) -> str:
@@ -168,7 +173,7 @@ def _tap_xy(arguments: dict[str, Any]) -> str:
 def _type_text(arguments: dict[str, Any]) -> str:
     r = flow.type_text(str(arguments.get("text") or ""), into=arguments.get("into") or None, submit=bool(arguments.get("submit")),
                        clear=bool(arguments.get("clear")), dry_run=_dry(arguments), actor=ACTOR)
-    return r["detail"] if r.get("dry_run") else f"DONE: {r['detail']}"
+    return r["detail"] if r.get("dry_run") or r.get("drafted") else f"DONE: {r['detail']}"
 
 
 def _scroll(arguments: dict[str, Any]) -> str:
@@ -204,6 +209,17 @@ def build_phone_driver_tools() -> list[Any]:
 
     gated = Permission.REQUIRES_CONFIRMATION
     desc = driver.describe
+    return [_with_trace(spec) for spec in _build_specs(ToolSpec, gated, desc)]
+
+
+def _with_trace(spec: Any) -> Any:
+    """Every phone tool writes one masked step to the fine-tuning trace (finetune.trace)."""
+    import dataclasses
+
+    return dataclasses.replace(spec, handler=_trace.traced(spec.name, spec.handler))
+
+
+def _build_specs(ToolSpec: Any, gated: Any, desc: Any) -> list[Any]:
     return [
         ToolSpec(
             name="phone_driver_status",

@@ -20,6 +20,7 @@ CODES: dict[str, tuple[int, bool]] = {
     "not_frontmost": (409, True),
     "killed": (423, True),
     "secret": (422, True),
+    "needs_owner_ok": (409, True),
     "not_trusted": (503, False),
     "unavailable": (503, False),
     "failed": (500, False),

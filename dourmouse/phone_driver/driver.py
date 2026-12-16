@@ -13,7 +13,7 @@ from typing import Any
 from dourmouse.app_driver import safety
 from dourmouse.app_driver.errors import AppDriverError
 
-from . import adb, policy
+from . import adb, policy, reply_guard
 
 SNAPSHOT_TTL = 60.0
 KEYS = {"back": "KEYCODE_BACK", "home": "KEYCODE_HOME", "enter": "KEYCODE_ENTER", "wake": "KEYCODE_WAKEUP",
@@ -179,6 +179,7 @@ def act(snapshot_id: str, element_id: str, action: str, *, text: str | None = No
     try:
         x, y = el["center"]
         if action == "tap":
+            reply_guard.check_tap(snap["package"], el["title"] or el["description"], el["resource"])  # a held Send raises
             adb.tap(serial, x, y, runner)
         elif action == "type":
             adb.tap(serial, x, y, runner)
@@ -204,7 +205,12 @@ def press_key(key: str, *, dry_run: bool = False, actor: str = "model", runner: 
         raise AppDriverError("invalid", f"key is one of: {', '.join(sorted(KEYS))}")
     serial = _ready(runner)
     if name != "KEYCODE_WAKEUP":
-        _front(serial, runner)
+        front = _front(serial, runner)
+        if name == "KEYCODE_ENTER" and not dry_run:
+            held = reply_guard.hold_submit(front, 0)  # Enter sends in a chat app: held while the mode is draft_first
+            if held:
+                raise AppDriverError("needs_owner_ok", f"reply mode is draft_first: Enter would send in {front}, so it is held for the owner's OK "
+                                     f"(draft {held['id']}). Nothing was sent. Tell the owner it is waiting, then stop.")
     elif adb.screen_on(serial, runner):
         return {"dry_run": dry_run, "detail": "the phone screen is already on"}
     if dry_run:

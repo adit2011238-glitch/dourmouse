@@ -47,6 +47,11 @@ FEATURES: list[dict[str, Any]] = [
     {"key": "DOURMOUSE_LIBRARIAN_ROOTS", "section": "agents", "kind": "paths", "default": "",
      "label": "Folders the librarian may read",
      "help": "Leave empty for Documents, Desktop and Downloads. Otherwise list folders, one per line."},
+    {"key": "DOURMOUSE_PHONE_REPLY_MODE", "section": "phone", "kind": "choice", "default": "draft_first", "live": True,
+     "choices": [{"value": "draft_first", "label": "Draft first"}, {"value": "auto", "label": "Send automatically"}],
+     "label": "Replies to real people (phone.reply_mode)",
+     "help": "Draft first: the model types a reply on the phone but never presses Send until you approve it. "
+             "Send automatically: it sends replies itself. Applies at once."},
 ]
 _BY_KEY = {f["key"]: f for f in FEATURES}
 _FALSE = ("0", "false", "no", "off")
@@ -56,12 +61,15 @@ def _current(feature: dict[str, Any], saved: dict[str, str]) -> Any:
     raw = os.environ.get(feature["key"], saved.get(feature["key"]))
     if feature["kind"] == "bool":
         return feature["default"] if raw is None or raw.strip() == "" else raw.strip().lower() not in _FALSE
+    if feature["kind"] == "choice":
+        allowed = [c["value"] for c in feature["choices"]]
+        return (raw or "").strip().lower() if (raw or "").strip().lower() in allowed else feature["default"]
     return [p for p in (raw or "").split(os.pathsep) if p.strip()]
 
 
 def feature_settings() -> list[dict[str, Any]]:
     saved = config._read_user_config_file()
-    return [{**f, "value": _current(f, saved), "restart_required": True} for f in FEATURES]
+    return [{**f, "value": _current(f, saved), "restart_required": not f.get("live")} for f in FEATURES]
 
 
 def save_feature(key: str, value: Any) -> dict[str, Any]:
@@ -72,6 +80,11 @@ def save_feature(key: str, value: Any) -> dict[str, Any]:
         if not isinstance(value, bool):
             raise ValueError(f"{feature['label']} must be on or off")
         stored = "1" if value else "0"
+    elif feature["kind"] == "choice":
+        allowed = [c["value"] for c in feature["choices"]]
+        if value not in allowed:
+            raise ValueError(f"{feature['label']} must be one of: {', '.join(allowed)}")
+        stored = str(value)
     else:
         items = value if isinstance(value, list) else str(value or "").splitlines()
         paths = []
@@ -92,7 +105,7 @@ def save_feature(key: str, value: Any) -> dict[str, Any]:
         stored = os.pathsep.join(paths)
     _write_user_setting(key, stored)
     os.environ[key] = stored
-    return {"ok": True, "key": key, "value": _current(feature, {}), "restart_required": True}
+    return {"ok": True, "key": key, "value": _current(feature, {}), "restart_required": not feature.get("live")}
 
 
 def reset_features() -> dict[str, Any]:

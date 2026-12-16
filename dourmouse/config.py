@@ -1422,6 +1422,18 @@ def save_app_control_dry_run_setting(enabled: bool) -> dict[str, Any]:
     return {"ok": True, "detail": "saved", "enabled": enabled, "path": str(path)}
 
 
+#: ``phone.reply_mode``: what the phone driver does when a step would send a message to a real person.
+#: ``draft_first`` (the default and the fallback for any other value): the reply is typed but not sent, and
+#: waits for the owner's OK. ``auto`` only when the owner sets it. Read fresh each time, so a change is live.
+PHONE_REPLY_MODE_KEY = "DOURMOUSE_PHONE_REPLY_MODE"
+PHONE_REPLY_MODES = ("draft_first", "auto")
+
+
+def phone_reply_mode() -> str:
+    raw = os.environ.get(PHONE_REPLY_MODE_KEY) or _read_user_config_file().get(PHONE_REPLY_MODE_KEY, "")
+    return "auto" if raw.strip().lower() == "auto" else "draft_first"
+
+
 # v14 (user-directed, 2026-09-12): "commercial, for other people to use" —
 # a real, distributable desktop app means each install is a stranger's
 # own machine, not this developer's. Sharing ONE Ollama Cloud / Gemini

@@ -1,0 +1,26 @@
+# MLX LoRA config for the phone and browser driving model. Run through
+#   .venv/bin/python -m dourmouse.finetune train --data <dir> --out <adapter dir>
+# which fills in `data` and `adapter_path` and checks free memory first. Tuned for a 24 GB M3: a 4-bit base
+# (QLoRA), batch 1 with gradient accumulation, gradient checkpointing, and a 2048-token cap. Peak memory for
+# the 1.7B base is about 4 to 6 GB; the 4B base about 8 to 11 GB. Do not train with other heavy jobs running.
+model: mlx-community/Qwen3-1.7B-4bit
+train: true
+fine_tune_type: lora
+optimizer: adamw
+num_layers: 16
+batch_size: 1
+grad_accumulation_steps: 8
+iters: 600
+val_batches: 25
+learning_rate: 1.0e-4
+steps_per_report: 10
+steps_per_eval: 100
+save_every: 100
+max_seq_length: 2048
+grad_checkpoint: true
+mask_prompt: true
+seed: 7
+lora_parameters:
+  rank: 16
+  scale: 20.0
+  dropout: 0.05
