@@ -38,6 +38,7 @@ import { confirmHere } from '../../kit/confirm-card.js';
 import { createPrivacy } from './privacy-ui.js';
 import { createControl } from './control-ui.js';
 import { createManage } from './manage-ui.js';
+import { createChromeView } from './chrome-view.js';
 import { createSplit, loadSplitStyles, removeSplitStyles } from './split.js';
 import { profileLabel } from './manage-model.js';
 import { ago, clock } from '../../kit/format.js';
@@ -139,6 +140,7 @@ export default {
     let regionKey = '';
     let actionKey = '';
     let googleStep = '';
+    const mirror = createChromeView({ api: ctx.api, notify: (n) => ctx.notify(n), onInfo: () => { if (surface === 'mirror' && !disposed) { if (!dirty) paint(); } } });
     let googleAccount = '';
     let googleTimer = 0;
     let reloadMode = '';
@@ -224,7 +226,7 @@ export default {
           <div class="cb-privacy-slot" id="bwPrivacy"></div>
           <div class="cb-control-slot" id="bwControl"></div>
           <div class="bw-proxy" id="bwProxy" hidden></div>
-          <div class="bw-proxy" id="bwGoogle" role="status" hidden></div>
+          <div class="bw-google" id="bwGoogle" role="status" hidden></div>
           <div class="cb-page" id="bwPage" data-region></div>
           <div class="cb-watch" id="bwWatch" data-region></div>
         </div>
@@ -326,6 +328,10 @@ export default {
 
     /* what the page area shows right now */
     function cur() {
+      if (surface === 'mirror') {
+        const m = mirror.info();
+        return { url: m.url, title: m.title, loading: false, back: m.back, fwd: m.fwd, error: null };
+      }
       if (surface === 'pane') {
         return { url: pendingUrl || model.url, title: model.url && !pendingUrl ? model.title : '', loading: model.loading || Boolean(pendingUrl && !model.error), back: model.canGoBack, fwd: model.canGoForward, error: model.error };
       }
@@ -385,7 +391,8 @@ export default {
     /* ---------------- painting ---------------- */
     function paintRegion(v) {
       let key;
-      if (electron && !pane) key = 'unavailable:nopane';
+      if (surface === 'mirror') key = 'mirror';
+      else if (electron && !pane) key = 'unavailable:nopane';
       else if (paneProblem) key = 'unavailable:' + paneProblem;
       else if (surface === 'pane' && !paneKnown) key = 'loading';
       else if (panel && surface === 'pane') key = 'panel:' + panel;
@@ -401,7 +408,9 @@ export default {
         return;
       }
       regionKey = key;
-      if (key === 'unavailable:nopane') {
+      if (key === 'mirror') {
+        states.populated(pageEl, mirror.root);
+      } else if (key === 'unavailable:nopane') {
         states.unavailable(pageEl, 'This Electron window has no browser pane bridge.', {
           detail: 'The preload script did not expose window.dourmouseShell.pane, so the native browser view cannot be used. Restart the app from the current build.',
         });
@@ -464,6 +473,7 @@ export default {
         actionKey = key;
         const g = GOOGLE_ACTIONS[googleStep];
         ctx.chrome.setActions([
+          ...(googleStep === 'ready' ? [{ id: 'google2', label: 'Sign in again', spec: 'Closes the signed-in view and opens Chrome on Google\'s sign-in page with no control port, for when Google asks you to sign in again. You type your password in that window yourself.', onClick: () => googleAct('open') }] : []),
           ...(g ? [{ id: 'google', label: g.label, spec: g.spec, kind: googleStep === 'signing_in' ? 'primary' : '', disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
           {
             id: 'ext', label: 'Open externally', disabled: !web,
@@ -563,6 +573,12 @@ export default {
     async function openWeb(url) {
       note('', '');
       closePanel();
+      if (surface === 'mirror') {
+        dirty = false;
+        await mirror.navigate(url);
+        if (!disposed) paint();
+        return;
+      }
       if (pane && !paneProblem) {
         if (surface === 'frame') teardownFrame();
         surface = 'pane';
@@ -646,6 +662,7 @@ export default {
     }
 
     function reload() {
+      if (surface === 'mirror') { mirror.nav('reload'); return; }
       if (surface === 'pane') {
         if (pane) safe(pane.nav(cur().loading && !model.error ? 'stop' : 'reload'));
       } else if (frameEl && hist.current()) {
@@ -662,6 +679,7 @@ export default {
     }
 
     function goHistory(dir) {
+      if (surface === 'mirror') { mirror.nav(dir); return; }
       if (surface === 'pane') {
         if (pane) safe(pane.nav(dir));
         return;
@@ -687,7 +705,7 @@ export default {
           : 'Signed in? Finish signing in in the Chrome window, then click Connect the AI.';
       }
       if (googleStep === 'ready') {
-        return 'Connected. The AI can use your Google session' + (googleAccount ? ' (' + googleAccount + ')' : '') + '.';
+        return 'Your signed-in Chrome is shown here' + (googleAccount ? ' (' + googleAccount + ')' : '') + '. The AI works in this same Chrome.';
       }
       return '';
     }
@@ -705,6 +723,34 @@ export default {
       }, 3000);
     }
 
+    /* The signed-in Chrome is the pane whenever it is running with its control port; otherwise the old views are the fallback. */
+    let wasReady = false;
+    function syncSurface() {
+      if (disposed) return;
+      const nowReady = googleStep === 'ready';
+      const justReady = nowReady && !wasReady; /* a page the owner opened from the app (a path on this server) stays */
+      wasReady = nowReady;
+      if (justReady && surface !== 'mirror') {
+        closePanel();
+        if (surface === 'frame') teardownFrame();
+        if (viewShown && pane) {
+          viewShown = false;
+          safe(pane.hide());
+        }
+        surface = 'mirror';
+        regionKey = '';
+        tabsSig = '';
+        mirror.start();
+        paint();
+      } else if (!nowReady && surface === 'mirror') {
+        mirror.stop();
+        surface = pane && !paneProblem ? 'pane' : 'frame';
+        regionKey = '';
+        tabsSig = '';
+        paint();
+      }
+    }
+
     let googleSeq = 0;
     async function refreshGoogle() {
       const mine = ++googleSeq;
@@ -715,12 +761,14 @@ export default {
         googleAccount = d && d.account ? String(d.account) : '';
         paint();
         paintGoogle();
+        syncSurface();
       } catch (err) {
         if (isAbort(err) || disposed || mine !== googleSeq) return;
         googleStep = '';
         googleAccount = '';
         paint();
         paintGoogle();
+        syncSurface();
         ctx.notify({ level: 'warn', title: 'Google sign-in', detail: 'Could not read the Chrome sign-in state.', action: { label: 'Retry', onClick: () => refreshGoogle() } });
       }
     }
@@ -733,6 +781,7 @@ export default {
         googleAccount = d && d.account ? String(d.account) : googleAccount;
         paint();
         paintGoogle();
+        syncSurface();
       } catch (err) {
         if (isAbort(err)) return;
         ctx.notify({ level: 'warn', title: 'Google sign-in', detail: (err && err.message) || 'Chrome did not open.' });
@@ -808,6 +857,10 @@ export default {
     }
 
     function renderTabs(v) {
+      if (surface === 'mirror') {
+        if (tabsSig !== 'mirror') { tabsSig = 'mirror'; tabsEl.replaceChildren(); }
+        return;
+      }
       const list = pane && tm.tabs.length ? tm.tabs : [virtualTab(v)];
       const agentUrl = electron && att && att.attached ? att.page_url : '';
       const sig = tabsKey({ tabs: list }, agentUrl) + (pane ? 'p' : 'f') + (surface === 'frame' ? hostOf(v.url) : '');
@@ -1474,6 +1527,7 @@ export default {
 
     function shutDown() {
       if (googleTimer) { clearInterval(googleTimer); googleTimer = 0; }
+      mirror.stop();
       if (disposed) return;
       disposed = true;
       if (raf) cancelAnimationFrame(raf);

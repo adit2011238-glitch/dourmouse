@@ -1208,3 +1208,4 @@ and a real build sequence, not just a requirement statement:
 - [x] Finding #231 2026-12-14 -- CI: Windows job is non-blocking.
 - [x] Finding #253 2026-12-16 -- Google sign-in for the Browser page through the Dourmouse Chrome (sign in by hand, then Connect the AI). Not tried with a real account yet.
 - [x] Finding #254 2026-12-16 -- Browser page shows the next Google sign-in step and the signed-in account without a refresh.
+- [x] Finding #255 2026-12-16 -- The signed-in Chrome is the Browser pane (mirror, keeper, settings switch).

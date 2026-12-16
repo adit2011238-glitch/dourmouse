@@ -309,7 +309,9 @@ def launch(*, remote_control: bool = True, headless: bool = False, url: str = ""
     # as a modified or automated browser (finding 253). Passwords are already off through the profile's preferences.
     args = [str(binary), f"--user-data-dir={folder}", "--no-first-run", "--no-default-browser-check"]
     if remote_control:
-        args += ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1"]
+        # The window may be minimized behind the Browser pane: keep it rendering (checked on Chrome 159).
+        args += ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
+                 "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]
     if headless:
         args.append("--headless=new")
     args.append(url or "about:blank")

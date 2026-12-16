@@ -15,7 +15,7 @@ def test_state_is_polled_and_the_timer_is_cleared():
 
 def test_messages_name_the_next_step_and_the_account():
     assert "Click Connect the AI" in SRC
-    assert "Connected. The AI can use your Google session" in SRC
+    assert "Your signed-in Chrome is shown here" in SRC
     assert "d.account" in SRC
 
 

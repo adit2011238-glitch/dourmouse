@@ -220,3 +220,17 @@
 @keyframes bw-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { [data-screen="BROWSER"] .cb-control[data-kind="model"] .ic { animation: none; } }
 
+
+/* The signed-in Chrome shown in the pane (finding 255). */
+[data-screen="BROWSER"] .bw-google { padding: 6px 12px; font-size: 11px; line-height: 1.5; color: var(--tk-text-2); border-bottom: 1px solid var(--tk-separator); }
+[data-screen="BROWSER"] .bw-google[hidden] { display: none; }
+[data-screen="BROWSER"] .bw-mirror { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; position: relative; }
+[data-screen="BROWSER"] .bw-mirror-tabs { display: flex; gap: 2px; padding: 4px 6px 0; overflow-x: auto; border-bottom: 1px solid var(--tk-separator); flex: 0 0 auto; }
+[data-screen="BROWSER"] .bw-mirror-tab { display: flex; align-items: center; max-width: 200px; border-radius: 6px 6px 0 0; font-size: 12px; color: var(--tk-text-2); }
+[data-screen="BROWSER"] .bw-mirror-tab.on { color: var(--tk-text); background: color-mix(in srgb, var(--tk-text) 7%, transparent); }
+[data-screen="BROWSER"] .bw-mirror-pick { all: unset; cursor: pointer; padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+[data-screen="BROWSER"] .bw-mirror-x, [data-screen="BROWSER"] .bw-mirror-new { all: unset; cursor: pointer; padding: 3px 7px; color: var(--tk-text-2); }
+[data-screen="BROWSER"] .bw-mirror-stage { flex: 1 1 auto; min-height: 0; display: flex; align-items: flex-start; justify-content: center; overflow: hidden; background: var(--tk-surface, transparent); }
+[data-screen="BROWSER"] .bw-mirror-canvas { max-width: 100%; max-height: 100%; outline: none; cursor: default; }
+[data-screen="BROWSER"] .bw-mirror-msg { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; font-size: 12px; border-radius: 8px; color: var(--tk-text); background: color-mix(in srgb, var(--tk-text) 12%, var(--tk-surface, #fff)); border: 1px solid var(--tk-separator); }
+[data-screen="BROWSER"] .bw-mirror-msg[hidden] { display: none; }
