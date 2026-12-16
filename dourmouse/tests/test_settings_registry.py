@@ -17,7 +17,7 @@ def test_every_runtime_switch_is_listed_with_its_current_value(monkeypatch):
     got = {f["key"]: f for f in sr.feature_settings()}
     assert got["DOURMOUSE_NETWATCH"]["value"] is False
     assert got["DOURMOUSE_LIBRARIAN"]["value"] is True  # default when unset
-    assert all(f["label"] and f["help"] and f["restart_required"] for f in got.values())
+    assert all(f["label"] and f["help"] and (f["restart_required"] or f.get("live")) for f in got.values())
 
 
 def test_a_saved_switch_persists_privately_and_applies(monkeypatch):

@@ -664,6 +664,17 @@ def _call(factory: Any, timeout: float = 60.0) -> Any:
     return result + notes if notes else result
 
 
+def _step(kind: str, text: str) -> None:
+    """A driving step the model chose: the activity log, plus one masked line in the fine-tuning trace."""
+    _log(kind, text)
+    try:
+        from dourmouse.finetune import trace
+
+        trace.browser_step(kind, text)
+    except Exception:  # noqa: BLE001 - collecting traces must never break the browser tools
+        pass
+
+
 def _log(kind: str, text: str) -> None:
     with _ACTIVITY_LOCK:
         _ACTIVITY.append(
@@ -2165,7 +2176,7 @@ def browser_open(arguments: dict[str, Any]) -> str:
                 return _LOCAL_REDIRECT_REFUSAL.format(landed=landed)
         return await _page_summary(page)
 
-    _log("open", url)
+    _step("open", url)
     return _call(_go)
 
 
@@ -2202,7 +2213,7 @@ def show_source_in_pane(url: str) -> bool:
                 _log("show_source", f"{url} -> {type(exc).__name__}: {str(exc)[:120]}")
 
     asyncio.run_coroutine_threadsafe(_go(), _ensure_loop())
-    _log("show_source", url)
+    _step("show_source", url)
     return True
 
 
@@ -2219,7 +2230,14 @@ def browser_snapshot(arguments: dict[str, Any]) -> str:
         return await _page_summary(page, max_elems)
 
     _log("snapshot", "page state read")
-    return _call(_snap)
+    summary = _call(_snap)
+    try:
+        from dourmouse.finetune import trace
+
+        trace.observe_browser(summary)
+    except Exception:  # noqa: BLE001 - collecting traces must never break the browser tools
+        pass
+    return summary
 
 
 def browser_fill(arguments: dict[str, Any]) -> str:
@@ -2245,7 +2263,7 @@ def browser_fill(arguments: dict[str, Any]) -> str:
                 ) from exc
             return f"FILLED {target!r} (via {how})."
 
-    _log("fill", f"{target!r} <- ({len(str(value))} characters)")
+    _step("fill", f"{target!r} <- ({len(str(value))} characters)")
     return _call(_fill)
 
 
@@ -2286,7 +2304,7 @@ def browser_fill_form(arguments: dict[str, Any]) -> str:
                 ) from None
         return f"FILLED {len(done)} fields: " + ", ".join(done) + "."
 
-    _log("fill_form", f"{len(fields)} fields")
+    _step("fill_form", f"{len(fields)} fields")
     return _call(_fill)
 
 
@@ -2334,7 +2352,7 @@ def browser_click(arguments: dict[str, Any]) -> str:
             pass
         return f"CLICKED {what} (via {how}).\n" + await _page_summary(page)
 
-    _log("click", target)
+    _step("click", target)
     return _call(_click)
 
 
@@ -2361,7 +2379,7 @@ def browser_select(arguments: dict[str, Any]) -> str:
                 ) from exc
             return f"SELECTED {value!r} on {target!r} (via {how})."
 
-    _log("select", f"{target!r} <- {value}")
+    _step("select", f"{target!r} <- {value}")
     return _call(_select)
 
 
@@ -2459,7 +2477,7 @@ def browser_press(arguments: dict[str, Any]) -> str:
             pass
         return f"PRESSED {key}.\n" + await _page_summary(page)
 
-    _log("press", key)
+    _step("press", key)
     return _call(_press)
 
 

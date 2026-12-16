@@ -18,7 +18,7 @@ import { TEXT_SIZES } from '../../core/prefs.js';
 import { wallpaperRows } from './wallpaper.js';
 import { mountAskPanel } from './ask-panel.js';
 import {
-  groupFeatures, featurePrompt, foldersPrompt, parseFolders, togglePrompt, shellPrompt, resetPrompt, shellChoices,
+  groupFeatures, featurePrompt, choicePrompt, foldersPrompt, parseFolders, togglePrompt, shellPrompt, resetPrompt, shellChoices,
   keyTag, tokenTag, bindLine, orchestratorSource, localModelRow, backendRow, osReducedMotion, SHELL_WORD,
   CONSENT_CHOICES, consentPrompt, privateModePrompt, providerPrompt, providerTag,
 } from './helpers.js';
@@ -359,6 +359,9 @@ export default {
     }
 
     function featureRow(f) {
+      if (f.kind === 'choice') {
+        return html`<div class="os-row set-feat"><span class="rt"><b>${f.label}</b><span class="muted set-block">${f.help}</span></span><span class="set-btns">${(f.choices || []).map((c) => html`<button type="button" class="os-btn" aria-pressed="${String(f.value === c.value)}" data-choice-key="${f.key}" data-choice="${c.value}" data-spec="${f.help} Asks first.">${c.label}</button>`)}</span></div>`;
+      }
       const on = f.value;
       return html`<div class="os-row set-feat"><span class="rt"><b>${f.label}</b><span class="muted set-block">${f.help}</span></span>${sw('data-feature', f.key, on, f.label, f.help + ' Applies at the next launch, after asking.', typeof on !== 'boolean')}</div>`;
     }
@@ -427,6 +430,14 @@ export default {
         f.label + ' is saved as ' + (next ? 'on' : 'off') + '. It applies at the next launch.');
     }
 
+    function chooseFeature(key, value) {
+      const items = st.sum && st.sum.features ? st.sum.features.items : [];
+      const f = items.find((x) => x.key === key);
+      if (!f || f.value === value) return;
+      ask(choicePrompt(f, value), () => ctx.api.post('/api/os/settings/feature', { key, value }),
+        f.label + ' is now ' + value + '.');
+    }
+
     function saveFolders(key) {
       const items = st.sum && st.sum.features ? st.sum.features.items : [];
       const f = items.find((x) => x.key === key);
@@ -480,6 +491,8 @@ export default {
       if (t) return flipToggle(t.dataset.toggle);
       const f = e.target.closest('[data-feature]');
       if (f) return flipFeature(f.dataset.feature);
+      const ch = e.target.closest('button[data-choice]');
+      if (ch) return chooseFeature(ch.dataset.choiceKey, ch.dataset.choice);
       /* a button only: the page's own <html data-shell="os"> also matches [data-shell], so any stray click
          used to ask to set the native shell to "os" (B-036) */
       const s = e.target.closest('button[data-shell]');

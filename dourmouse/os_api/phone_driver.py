@@ -3,6 +3,8 @@
 * ``GET  /api/os/phone_driver/status``: phone ready, screen, app in front, allowed apps, kill switch.
 * ``GET  /api/os/phone_driver/packages``: third-party apps installed on the phone (names only), to pick from.
 * ``POST /api/os/phone_driver/allow {package, label, minutes}`` and ``/disallow {package}``: owner-gated.
+* ``GET /api/os/phone_driver/reply_drafts`` and ``POST .../approve|discard {id}``: replies held by ``phone.reply_mode``
+  draft_first. Approving allows one send in that app for a few minutes; it sends nothing itself.
 * ``GET|POST /api/os/phone_driver/switch {on}``: the OnePlus on/stopped switch (the kill switch); no phone is read.
 """
 
@@ -11,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from dourmouse.app_driver.errors import AppDriverError
-from dourmouse.phone_driver import adb, driver, policy
+from dourmouse.phone_driver import adb, driver, policy, reply_guard
 
 from . import ApiError, Request, route
 
@@ -72,3 +74,24 @@ def switch_set(req: Request) -> tuple[int, dict[str, Any]]:
     except AppDriverError as exc:
         raise _fail(exc) from exc
     return 200, {"ok": True, "on": not kill["engaged"], "kill": kill}
+
+
+@route("GET", "/api/os/phone_driver/reply_drafts")
+def reply_drafts(req: Request) -> tuple[int, dict[str, Any]]:
+    return 200, {"ok": True, "mode": reply_guard.mode(), "drafts": reply_guard.pending()}
+
+
+@route("POST", "/api/os/phone_driver/reply_drafts/approve")
+def reply_approve(req: Request) -> tuple[int, dict[str, Any]]:
+    try:
+        return 200, {"ok": True, **reply_guard.approve(str(req.body.get("id") or ""))}
+    except AppDriverError as exc:
+        raise _fail(exc) from exc
+
+
+@route("POST", "/api/os/phone_driver/reply_drafts/discard")
+def reply_discard(req: Request) -> tuple[int, dict[str, Any]]:
+    try:
+        return 200, {"ok": True, **reply_guard.discard(str(req.body.get("id") or ""))}
+    except AppDriverError as exc:
+        raise _fail(exc) from exc

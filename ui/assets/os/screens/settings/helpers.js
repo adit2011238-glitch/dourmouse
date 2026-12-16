@@ -1,6 +1,6 @@
 /* Pure helpers for SETTINGS (no DOM at import time, so node can test them). */
 
-export const SECTION_TITLE = { security: 'Security', agents: 'Agents' };
+export const SECTION_TITLE = { security: 'Security', agents: 'Agents', phone: 'Phone' };
 export const SHELL_LABEL = { auto: 'Automatic', electron: 'Electron', pywebview: 'pywebview' };
 export const SHELL_WORD = { auto: 'auto', electron: 'Electron', pywebview: 'pywebview' };
 
@@ -20,6 +20,7 @@ export function groupFeatures(items) {
 }
 
 export function differsFromDefault(f) {
+  if (f.kind === 'choice') return f.value !== f.default;
   if (f.kind === 'paths') return Array.isArray(f.value) && f.value.length > 0;
   return typeof f.value === 'boolean' && f.value !== f.default;
 }
@@ -30,6 +31,15 @@ export function featurePrompt(f, next) {
     return 'Turn OFF "' + f.label + '"? ' + f.help + ' Off means this protection stops at the next launch. ' + when;
   }
   return 'Turn ' + (next ? 'ON' : 'OFF') + ' "' + f.label + '"? ' + f.help + ' ' + when;
+}
+
+export function choicePrompt(f, value) {
+  const c = (f.choices || []).find((x) => x.value === value);
+  const label = c ? c.label : String(value);
+  if (f.key === 'DOURMOUSE_PHONE_REPLY_MODE' && value === 'auto') {
+    return 'Switch replies to "' + label + '"? From now on the model sends replies to real people on the phone itself, with no draft waiting for your OK. It applies at once. You can switch back here.';
+  }
+  return 'Set "' + f.label + '" to "' + label + '"? ' + f.help;
 }
 
 export function foldersPrompt(f, lines) {
