@@ -13,7 +13,7 @@ def battery_lines() -> list[str]:
     if sys.platform != "darwin":
         return ["BATTERY: not available on this platform."]
     try:
-        out = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return ["BATTERY: could not be read."]
     return parse_pmset(out)

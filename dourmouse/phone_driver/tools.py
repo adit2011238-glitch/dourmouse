@@ -64,11 +64,11 @@ def _status(arguments: dict[str, Any]) -> str:
                       | {"kill_switch_engaged": info["kill"]["engaged"], "allowed_apps": [a["package"] for a in info["allowed"]]})
 
 
-def _snapshot(arguments: dict[str, Any]) -> str:
 def _battery(arguments: dict[str, Any]) -> str:
     return "PHONE BATTERY: " + json.dumps(driver.battery(), sort_keys=True)
 
 
+def _snapshot(arguments: dict[str, Any]) -> str:
     return format_snapshot(driver.snapshot(actor=ACTOR))
 
 
@@ -119,6 +119,11 @@ def build_phone_driver_tools() -> list[Any]:
                          "has allowed. Call it when a phone tool is refused. Only the owner can allow an app."),
             parameters={"type": "object", "properties": {}}, handler=_guard(_status)),
         ToolSpec(
+            name="phone_battery",
+            description=("Read-only: the spare phone's battery level in percent, whether it is charging, and its "
+                         "temperature. Use it for any question about the phone's battery. Needs no app grant."),
+            parameters={"type": "object", "properties": {}}, handler=_guard(_battery)),
+        ToolSpec(
             name="phone_driver_snapshot",
             description=("Read the controls on the spare phone's screen (class, text, description, clickable) for the app "
                          "in front, which the owner must have allowed. Returns a snapshot_id and element ids to act on. "
@@ -127,11 +132,6 @@ def build_phone_driver_tools() -> list[Any]:
         ToolSpec(
             name="phone_driver_look",
             description=("Describe the spare phone's screen in words from a screenshot: use it when the snapshot is empty or "
-        ToolSpec(
-            name="phone_battery",
-            description=("Read-only: the spare phone's battery level in percent, whether it is charging, and its "
-                         "temperature. Use it for any question about the phone's battery. Needs no app grant."),
-            parameters={"type": "object", "properties": {}}, handler=_guard(_battery)),
                          "unclear (pictures, web views, games) or to check that an act worked. Optional question, like "
                          "'is the Instagram login page showing?'. Same limits as a snapshot: an allowed app in front."),
             parameters={"type": "object", "properties": {"question": {"type": "string"}}}, handler=_guard(_look)),

@@ -224,9 +224,10 @@ PROFILES: tuple[AgentProfile, ...] = (
             "Live quotes and the day's top movers.",
             "Forex pipeline: inventory, strategy, events and the paper log.",
             "Trading 212: account, positions and paper-first orders.",
+            "Trading 212 monitor: read-only portfolio, dividends and alerts.",
             "MetaTrader 5: status, quotes and paper orders.",
         ),
-        skills=("markets", "forex", "t212", "mt5"),
+        skills=("markets", "forex", "t212", "t212_monitor", "mt5"),
         persona=(
             "You are Markets. You give prices and positions with their time and source. You never give "
             "investment advice, and you never place a live order."

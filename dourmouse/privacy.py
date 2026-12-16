@@ -61,7 +61,7 @@ SENSITIVE_AGENTS = frozenset({
     "admin_ops", "system", "tasks", "scheduling", "compute",
     "browser", "panel_control", "freebuff", "design_3d",
     "apps", "app_driver", "phone_driver",
-    "markets", "forex", "mt5", "t212",
+    "markets", "forex", "mt5", "t212", "t212_monitor",
 })
 
 #: At most this many library folders can carry a consent record (a runaway client cannot grow privacy.json).
@@ -77,7 +77,7 @@ _AGENT_SOURCE = {
     "admin_ops": "files", "system": "files", "compute": "files", "freebuff": "files",
     "browser": "screen", "panel_control": "screen", "apps": "screen", "app_driver": "screen",
     "phone_driver": "screen",
-    "markets": "finance", "forex": "finance", "mt5": "finance", "t212": "finance",
+    "markets": "finance", "forex": "finance", "mt5": "finance", "t212": "finance", "t212_monitor": "finance",
 }
 
 _T2_TOOLS: dict[str, str] = {

@@ -5370,6 +5370,20 @@ def build_general_registry() -> DispatchRegistry:
         )
     )
 
+    # -- Trading 212 MONITOR (read-only) ------------------------------- #
+    # Portfolio view and cheap threshold alerts. GET-only client, allowlisted
+    # paths, no order function exists. See dourmouse/t212_monitor.py.
+    from dourmouse.t212_monitor import build_t212_monitor_tool_specs
+
+    registry.register_subagent(
+        _subagent(
+            "t212_monitor",
+            "Projects",
+            "Trading 212 MONITOR (read-only) — portfolio, dividends and alert settings. Cannot trade.",
+            build_t212_monitor_tool_specs(),
+        )
+    )
+
     # -- v8.3 MetaTrader 5 paper broker agent ------------------------- #
     # Low-friction paper venue: free MT5 demo accounts come with real-time
     # quotes and simulated fills (no data subscriptions, no futures margin

@@ -212,6 +212,12 @@ def swipe(serial: str, x1: int, y1: int, x2: int, y2: int, ms: int = 300, runner
     run(["shell", "input", "swipe", *(str(int(v)) for v in (x1, y1, x2, y2, ms))], serial=serial, runner=runner)
 
 
+def wake(serial: str, runner: Runner = subprocess.run) -> None:
+    """Wake the screen and ask Android to drop the lock screen. A trusted (Smart Lock) phone opens; a locked one stays on its lock screen."""
+    keyevent(serial, "KEYCODE_WAKEUP", runner)
+    run(["shell", "wm", "dismiss-keyguard"], serial=serial, runner=runner, lenient=True)
+
+
 def keyevent(serial: str, key: str, runner: Runner = subprocess.run) -> None:
     run(["shell", "input", "keyevent", key], serial=serial, runner=runner)
 
