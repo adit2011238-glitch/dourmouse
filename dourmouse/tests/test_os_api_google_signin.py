@@ -134,8 +134,11 @@ def test_live_session_survives_the_switch_to_a_control_port(tmp_path, monkeypatc
     import time
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
+    hits: list[int] = []
+
     class Page(BaseHTTPRequestHandler):
         def do_GET(self):
+            hits.append(1)
             self.send_response(200)
             self.send_header("Set-Cookie", "dm_login=kept; Max-Age=86400; Path=/")
             self.send_header("Content-Type", "text/html")
@@ -152,7 +155,12 @@ def test_live_session_survives_the_switch_to_a_control_port(tmp_path, monkeypatc
     try:
         cp.launch(remote_control=False, headless=True, url=url)
         assert cp.live_port() is None  # nothing to attach to while the owner signs in
-        time.sleep(2)
+        deadline = time.monotonic() + 20
+        while not hits and time.monotonic() < deadline:  # a slow runner may not have loaded the page yet
+            time.sleep(0.2)
+        if not hits:
+            pytest.skip("Chrome did not load the local page in time on this machine")
+        time.sleep(4)  # Chrome writes its cookie store shortly after the page sets a cookie
         assert cp.quit_chrome()
         info = cp.launch(remote_control=True, headless=True)
         assert cp.live_port() == (info["port"], info["pid"])

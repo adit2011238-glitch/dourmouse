@@ -142,7 +142,7 @@ export default {
     let googleStep = '';
     const mirror = createChromeView({ api: ctx.api, notify: (n) => ctx.notify(n), onInfo: () => { if (surface === 'mirror' && !disposed) { if (!dirty) paint(); } } });
     let googleAccount = '';
-    let googleTimer = 0;
+    let googleTimer = false;
     let reloadMode = '';
     let offPane = null;
     const hist = makeHistory(50);
@@ -718,9 +718,8 @@ export default {
 
     function startGooglePoll() {
       if (googleTimer || disposed) return;
-      googleTimer = setInterval(() => {
-        if (!document.hidden) refreshGoogle();
-      }, 3000);
+      googleTimer = true;
+      ctx.every(3000, () => refreshGoogle()); /* the shell's timers pause while the tab is hidden and stop with the screen */
     }
 
     /* The signed-in Chrome is the pane whenever it is running with its control port; otherwise the old views are the fallback. */
@@ -1526,7 +1525,7 @@ export default {
     ctx.overlays.onChange(() => paint());
 
     function shutDown() {
-      if (googleTimer) { clearInterval(googleTimer); googleTimer = 0; }
+      googleTimer = false;
       mirror.stop();
       if (disposed) return;
       disposed = true;

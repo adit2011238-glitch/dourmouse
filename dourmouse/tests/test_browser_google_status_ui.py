@@ -8,8 +8,7 @@ SRC = (Path(__file__).resolve().parents[2] / "ui/assets/os/screens/browser/index
 
 
 def test_state_is_polled_and_the_timer_is_cleared():
-    assert "setInterval(" in SRC and "refreshGoogle()" in SRC
-    assert "clearInterval(googleTimer)" in SRC
+    assert "ctx.every(3000, () => refreshGoogle())" in SRC and "setInterval(" not in SRC
     assert "startGooglePoll();" in SRC
 
 
