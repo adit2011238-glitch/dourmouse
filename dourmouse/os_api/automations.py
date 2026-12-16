@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from dourmouse import attention
 from dourmouse import automation_runs as runs
 from dourmouse import automation_triggers as triggers
 from dourmouse import schedules
@@ -213,6 +214,7 @@ def resume(req: Request) -> tuple[int, dict[str, Any]]:
     if (entry.get("trigger") or {}).get("type") == "mail_match":
         raise ApiError(409, "the mail trigger is not available yet")
     _store(req).set_enabled(entry["id"], True)
+    attention.settle(f"automation-off-{entry['id']}")  # the "switched off" card is no longer true
     return 200, {"ok": True}
 
 
