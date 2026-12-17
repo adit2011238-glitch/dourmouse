@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from . import apps
+from . import apps, denylist
 from .masking import Masker
 
 SCHEMA_VERSION = 1
@@ -41,6 +41,7 @@ PHONE_ACTIONS = {
     "phone_driver_scroll": "scroll", "phone_driver_wait_for": "wait_for", "phone_driver_tap": "tap",
     "phone_driver_type": "type", "phone_driver_swipe": "swipe", "phone_driver_key": "key",
 }
+_SAFE_KEYS = frozenset("Enter Tab Escape Backspace Delete Space ArrowDown ArrowUp ArrowLeft ArrowRight PageDown PageUp Home End".split())
 BROWSER_KINDS = {"open": "open_url", "click": "click", "fill": "type_text", "fill_form": "fill_form",
                  "select": "select", "press": "key", "show_source": "open_url"}
 
@@ -64,6 +65,7 @@ def new_task(task_id: str | None = None) -> str:
     """Start a new task: fresh placeholder map and step counter. Called when a driving session begins."""
     with _LOCK:
         _state.update(masker=Masker(), obs={}, task=task_id or uuid.uuid4().hex[:8], step=0)
+        _state.pop("pending_browser", None)
     return str(_state["task"])
 
 
@@ -118,7 +120,10 @@ def browser_observation(summary: str) -> dict[str, Any]:
     for line in str(summary or "").splitlines():
         s = line.strip()
         if not host and s.lower().startswith(("url:", "page:")):
-            host = _host(s.split(":", 1)[1].strip())
+            address = s.split(":", 1)[1].strip()
+            if denylist.denied(address):
+                return {"app": "", "tag": "denied", "denied": True, "elements": []}  # nothing of a private page is kept
+            host = _host(address)
             continue
         hit = _ELEMENT_LINE.match(s)
         if hit and len(els) < MAX_ELEMENTS:
@@ -157,6 +162,17 @@ def _rotate(path: Path) -> None:
         pass
 
 
+def _browser_step_denied(action: dict[str, Any], observation: dict[str, Any] | None) -> bool:
+    """A browser step on a deny-listed page, or one that opens a deny-listed address, is dropped whole. A page whose
+    address was never seen (no observation yet) is dropped too: the deny list cannot vouch for it."""
+    obs = observation if observation is not None else _state["obs"].get("browser") or {}
+    if obs.get("denied"):
+        return True
+    if action.get("type") == "open_url":
+        return denylist.denied(str(action.get("host") or ""))
+    return not obs.get("app")
+
+
 def write_step(source: str, action: dict[str, Any], result: dict[str, Any], observation: dict[str, Any] | None = None,
                origin: str = "real") -> None:
     """Append one step. ``action`` and ``result`` must already be free of raw text; ``observation`` is masked."""
@@ -164,6 +180,8 @@ def write_step(source: str, action: dict[str, Any], result: dict[str, Any], obse
         return
     try:
         with _LOCK:
+            if source == "browser" and _browser_step_denied(action, observation):
+                return
             m = masker()
             _state["step"] += 1
             obs = observation if observation is not None else _state["obs"].get(source) or {}
@@ -254,6 +272,32 @@ def traced(name: str, handler: Callable[[dict[str, Any]], str]) -> Callable[[dic
     return run
 
 
+_BAD_BROWSER_HEAD = ("ERROR", "REFUSED", "BROWSER", "FAILED", "CONFIRMATION REQUIRED", "NOT ", "INVALID", "TIMEOUT")
+
+
+def browser_finish(text: str, raised: bool) -> None:
+    """End of the browser call that followed ``browser_step``: write the step. A refused, failed or timed-out call is
+    written with ok false (the dataset leaves those out), never as a success."""
+    with _LOCK:
+        pending = _state.pop("pending_browser", None)
+    if not pending:
+        return
+    action, t0 = pending
+    head = str(text or "").lstrip()[:40].upper()
+    ok = not raised and not head.startswith(_BAD_BROWSER_HEAD)
+    kind = "error" if raised else ("failed" if not ok else "done")
+    write_step("browser", action, {"ok": ok, "kind": kind, "ms": round((time.perf_counter() - t0) * 1000.0)})
+
+
+_REF = re.compile(r"^e\d{1,5}$")
+
+
+def _target(m: Masker, raw: str) -> str:
+    """An element id from the page read (e12) is a ref the model also sees: kept as is. Any other target is masked text."""
+    t = str(raw or "").strip("'\" ")
+    return t if _REF.match(t) else m.text(t)
+
+
 def browser_step(kind: str, text: str) -> None:
     """Called from the browser agent's step log with its kind and one-line text. Targets and values are masked."""
     action_type = BROWSER_KINDS.get(kind)
@@ -264,17 +308,27 @@ def browser_step(kind: str, text: str) -> None:
         t = str(text or "")
         action: dict[str, Any] = {"type": action_type}
         if kind in ("open", "show_source"):
-            action["host"] = _host(t.split(" ")[0])
+            address = t.split(" ")[0]
+            with _LOCK:  # a new page: the last observation no longer describes it, so a fresh read is needed
+                _state["obs"].pop("browser", None)
+                if denylist.denied(address):
+                    _state["obs"]["browser"] = {"app": "", "tag": "denied", "denied": True, "elements": []}
+                    return
+            action["host"] = _host(address)
         elif kind == "fill":
             target, _, rest = t.partition(" <- ")
-            action["target"] = m.text(target.strip("'\" "))
+            action["target"] = _target(m, target)
             n = re.search(r"(\d+) characters", rest)
             action["text_len"] = int(n.group(1)) if n else 0
         elif kind == "fill_form":
             n = re.match(r"\s*(\d+)", t)
             action["fields"] = int(n.group(1)) if n else 0
+        elif kind == "press":
+            key = t.strip()
+            action["key"] = key if key in _SAFE_KEYS else "other"  # a key name is not private; typed text never comes through here
         else:
-            action["target"] = m.text(t.split(" <- ")[0].strip("'\" "))
-        write_step("browser", action, {"ok": True, "kind": "logged", "ms": 0})
+            action["target"] = _target(m, t.split(" <- ")[0])
+        with _LOCK:  # written by browser_finish when the call ends, with its real outcome
+            _state["pending_browser"] = (action, time.perf_counter())
     except Exception:  # noqa: BLE001
         pass

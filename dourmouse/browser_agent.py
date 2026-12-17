@@ -650,6 +650,7 @@ def _call(factory: Any, timeout: float = 60.0) -> Any:
     try:
         result = fut.result(timeout=timeout)
     except concurrent.futures.TimeoutError:
+        _trace_finish("", True)
         # Stop the work too: a call the model was told had timed out must not click or submit later
         # (and then be repeated by the retry it was invited to make: finding P4-12).
         fut.cancel()
@@ -658,10 +659,24 @@ def _call(factory: Any, timeout: float = 60.0) -> Any:
             "step already sent to the page may have happened: take a browser_snapshot to see the page "
             "before retrying."
         ) from None
+    except BaseException:
+        _trace_finish("", True)
+        raise
+    _trace_finish(result if isinstance(result, str) else "", False)
     # A notice raised while the call ran (the tab changed, a popup opened) rides on the
     # result so the model is told. After an error it stays queued for the next call.
     notes = _drain_notes() if isinstance(result, str) else ""
     return result + notes if notes else result
+
+
+def _trace_finish(text: str, raised: bool) -> None:
+    """The call that follows a driving step has ended: write the step with its real outcome."""
+    try:
+        from dourmouse.finetune import trace
+
+        trace.browser_finish(text, raised)
+    except Exception:  # noqa: BLE001 - collecting traces must never break the browser tools
+        pass
 
 
 def _step(kind: str, text: str) -> None:

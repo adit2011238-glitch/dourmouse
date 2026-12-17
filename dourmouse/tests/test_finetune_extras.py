@@ -87,7 +87,9 @@ def test_browser_agent_steps_reach_the_trace(monkeypatch, tmp_path):
     from dourmouse.finetune import trace
 
     trace.new_task("b1")
+    trace.observe_browser("URL: https://news.example.com/a\nTITLE: t\nELEMENTS:\n- e1 [a] 'Priya Sharma'\n")
     browser_agent._step("click", "Priya Sharma")
+    browser_agent._trace_finish("CLICKED", False)  # the browser call that follows the step ends
     browser_agent._step("snapshot", "ignored")
     lines = [json.loads(x) for x in trace.trace_path().read_text().splitlines()]
     assert len(lines) == 1 and lines[0]["src"] == "browser" and "Priya" not in json.dumps(lines[0])

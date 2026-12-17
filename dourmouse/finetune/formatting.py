@@ -70,6 +70,9 @@ def action_to_call(source: str, action: dict[str, Any]) -> dict[str, Any] | None
     args: dict[str, Any] = {}
     if t == "click" or t == "wait_for":
         args["target"] = action.get("target", "")
+    elif t in ("type_text", "type") and source == "browser":
+        args["target"] = action.get("target", "")  # browser_fill takes target and value, not into and text
+        args["value"] = f"<TEXT {int(action.get('text_len', 0))}>"
     elif t in ("type_text", "type"):
         args["text"] = f"<TEXT {int(action.get('text_len', 0))}>"
         if action.get("target"):
