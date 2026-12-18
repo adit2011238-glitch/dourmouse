@@ -62,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--model", default="")
     g.add_argument("--adapter", default="")
     g.add_argument("--promote", action="store_true")
+    g.add_argument("--real", type=Path, help="results.json from dourmouse.finetune.realtask (needed for a Browser model)")
     a = ap.parse_args(argv)
     if a.cmd == "stats":
         return _stats()
@@ -88,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {a.out}")
         return 0
     v = evalgate.run_gate(a.data, a.preds, cloud_preds=a.cloud_preds, cloud_score=a.cloud_score, model_name=a.model,
-                          adapter=a.adapter, promote=a.promote)
+                          adapter=a.adapter, promote=a.promote, real_results=a.real)
     print(json.dumps(v, indent=2))
     return 0 if v["passed"] else 3
 
