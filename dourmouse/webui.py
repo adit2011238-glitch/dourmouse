@@ -6140,6 +6140,19 @@ class _Handler(BaseHTTPRequestHandler):
                 office_log.on_event(entry)
             phone_record(entry)
 
+        # "code brown": the exact whole-message phrase runs the hard-coded
+        # phone script at once, before any model routing, approval prompt or
+        # session lock, so it works with any model and offline. Owner only;
+        # anyone else's message falls through as ordinary chat.
+        from dourmouse.phone_driver import code_brown as _code_brown
+
+        if _code_brown.is_code_brown(raw_prompt) and self._is_owner():
+            result = _code_brown.run_code_brown()
+            sink({"type": "assistant_text", "text": result["text"]})
+            sink({"type": "done", "final_text": result["text"]})
+            self.close_connection = True
+            return
+
         # ONE shared gate per server (or, with a real tab_id, one per tab —
         # see _session_gate_lock_for_tab). The wiring (emit swap + resolver)
         # and the run must be atomic under the resolved lock so a

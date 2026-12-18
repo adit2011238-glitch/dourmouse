@@ -1,0 +1,7 @@
+{
+  "chat_names": [
+    "Exact Chat Name One",
+    "Exact Chat Name Two"
+  ],
+  "phone_host": "100.x.y.z (the phone's Tailscale address, no port)"
+}
