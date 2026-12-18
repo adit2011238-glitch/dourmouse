@@ -10,6 +10,12 @@ REAL_CLAUDE_CLI_SIGNED_IN = _code_backends_for_signin.claude_cli_signed_in
 
 
 @pytest.fixture(autouse=True)
+def _local_name_detector_off(monkeypatch):
+    """The privacy gate's local name detector is on by default; tests must not call a real Ollama."""
+    monkeypatch.setenv("DOURMOUSE_LOCAL_NAME_DETECTOR", "0")
+
+
+@pytest.fixture(autouse=True)
 def _workspace_isolated(tmp_path_factory, monkeypatch):
     """v5.22.14 (audit fix): redirect the default workspace to a per-test
     tmp dir so NO test can write sessions/facts into the REAL workspace

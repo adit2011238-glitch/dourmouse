@@ -26,7 +26,7 @@ SAMPLE = (
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch, tmp_path):
     monkeypatch.delenv("DOURMOUSE_OWNER_NAMES", raising=False)
-    monkeypatch.delenv("DOURMOUSE_LOCAL_NAME_DETECTOR", raising=False)
+    monkeypatch.setenv("DOURMOUSE_LOCAL_NAME_DETECTOR", "0")
     monkeypatch.setattr(privacy_names, "allowlist_path", lambda: tmp_path / "none.json")
 
 
@@ -125,3 +125,30 @@ def test_gate_fails_closed_for_t2_when_detector_down(monkeypatch):
     monkeypatch.setattr(store, "consent", lambda source: "allow")
     out = privacy.gate_tool_result("read_mail", {}, "Zygmunt Nowak wrote", turn=turn, store=store)
     assert out.startswith("NOT SENT") and "Nowak" not in out
+
+
+def test_chat_and_contact_titles_are_masked():
+    text = ("Messages chat: Bramwell Oduya\nWhatsApp chat with Tashinga Mbeki\n"
+            "Slack DM: Ileana Voss\nGroup: Flat 9 Legends\n{\"sender\": \"Quill\"}")
+    (out, _), m = _mask(text)
+    for real in ("Bramwell", "Tashinga", "Ileana", "Flat 9 Legends", "Quill"):
+        assert real not in out, real
+    assert m.restore_text(out) == text
+
+
+def test_addresses_without_a_street_word():
+    (out, _), _ = _mask("Or 14 Riverside Meadows. Address: 7 Kestrel Bank Cottages")
+    assert "Riverside" not in out and "Kestrel" not in out
+
+
+def test_detector_is_on_unless_switched_off(monkeypatch):
+    monkeypatch.delenv("DOURMOUSE_LOCAL_NAME_DETECTOR")
+    assert privacy_names.detector_from_env() is not None
+    for off in ("0", "off", "no", "false"):
+        monkeypatch.setenv("DOURMOUSE_LOCAL_NAME_DETECTOR", off)
+        assert privacy_names.detector_from_env() is None
+
+
+def test_bare_pin_after_a_city():
+    (out, _), _ = _mask("Office: Kochi 682001")
+    assert "682001" not in out and "Kochi" not in out
