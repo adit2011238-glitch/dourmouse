@@ -38,6 +38,8 @@ export const SCREENS = [
   S('OFFICE', false, 'agents at work', () => import('../screens/office/index.js')),
   /* the conversation held from the paired iPhone, mirrored live (not one of the mockup's eighteen) */
   { ...S('IPHONE', false, 'chat from your iPhone', () => import('../screens/iphone/index.js')), label: 'iPhone' },
+  /* the films, audiobooks, books, offline Wikipedia and files on the home server (not one of the mockup's eighteen) */
+  S('DELL', false, 'films, books and files on the Dell', () => import('../screens/dell/index.js')),
 ];
 
 /* T6 milestone 1 (finding #194, Adit's approval 2026-11-14): eight places replace the flat list of
@@ -51,7 +53,7 @@ export const PLACES = [
   P('PROJECTS', 'Projects', 'PROJECTS', ['PROJECTS', 'CODE']),
   P('OFFICE', 'Office', 'OFFICE', ['OFFICE', 'COMMAND_CENTER', 'ORCHESTRATION', 'GOALS', 'TIMETABLE', 'AGENTSMITH', 'APPS']),
   P('RESEARCH', 'Research', 'RESEARCH', ['RESEARCH', 'NEWS', 'ATLAS']),
-  P('LIBRARY', 'Library', 'WIKI', ['WIKI', 'MEMORY', 'COMMS', 'MEDIA']),
+  P('LIBRARY', 'Library', 'WIKI', ['DELL', 'WIKI', 'MEMORY', 'COMMS', 'MEDIA']),
   P('BROWSER', 'Browser', 'BROWSER', ['BROWSER']),
   P('SECURITY', 'Security', 'SECURITY', ['SECURITY']),
   P('SETTINGS', 'Settings', 'SETTINGS', ['SETTINGS']),
@@ -62,7 +64,7 @@ export const VIEW_LABELS = {
   HOME: 'Ask', VOICE: 'Voice', PROJECTS: 'Projects', CODE: 'Code', OFFICE: 'Floor', COMMAND_CENTER: 'Activity',
   ORCHESTRATION: 'Runs', GOALS: 'Jobs', TIMETABLE: 'Automations', AGENTSMITH: 'Toolsmith', APPS: 'Apps',
   RESEARCH: 'Jobs', NEWS: 'News', ATLAS: 'World', WIKI: 'Wiki', MEMORY: 'Memory', COMMS: 'Mail', MEDIA: 'Media',
-  BROWSER: 'Browser', IPHONE: 'iPhone', SECURITY: 'Status', SETTINGS: 'Settings',
+  BROWSER: 'Browser', DELL: 'Dell', IPHONE: 'iPhone', SECURITY: 'Status', SETTINGS: 'Settings',
 };
 
 /* the place a screen belongs to (every screen is in exactly one place) */
