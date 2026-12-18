@@ -2980,6 +2980,20 @@ class _Handler(BaseHTTPRequestHandler):
             # Plan 4.9 (PL-04): the Ask panel, the small always-on-top window opened from any app by a
             # global shortcut. Same origin and same auth gate as the shell; Electron loads it.
             self._serve_static("ask.html")
+        elif path in ("/portfolio", "/portfolio.html"):
+            # Trading 212 monitor view: read-only, no inline script (same CSP as the Ask panel).
+            self._serve_static("portfolio.html")
+        elif path == "/api/t212/portfolio":
+            # Read-only. Never returns the key; a missing or failing key is a plain message, not a crash.
+            from dourmouse import t212_monitor
+
+            if not t212_monitor.configured():
+                self._send_json({"configured": False, "message": t212_monitor.status()["how"]})
+            else:
+                try:
+                    self._send_json({"configured": True, **t212_monitor.read_portfolio(), "settings": t212_monitor.get_settings()})
+                except RuntimeError as exc:
+                    self._send_json({"configured": True, "error": str(exc)}, status=502)
         elif path in ("/os_mockup", "/os_mockup.html"):
             # 2026-09-23 (finding #080): the OS shell design mockup, served
             # for review before any of it is wired into a live surface.
@@ -5750,6 +5764,7 @@ class _Handler(BaseHTTPRequestHandler):
             "console.html",
             "shell.html",
             "ask.html",
+            "portfolio.html",
             "iphone.html",
         ):
             widget_css = _UI_DIR / "spotify_widget.css"
@@ -5779,7 +5794,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        if rel in ("shell.html", "ask.html"):
+        if rel in ("shell.html", "ask.html", "portfolio.html"):
             # Finding #143: the shell has no inline script, so scripts may come
             # only from this origin. The page can approve actions (POST
             # /api/confirm), so a script injected through an email subject or a

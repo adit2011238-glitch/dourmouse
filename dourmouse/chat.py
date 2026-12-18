@@ -658,6 +658,11 @@ class ChatSession:
             "transcript": report.get("transcript", []),
             "prev_hash": self._prev_hash,
         }
+        from dourmouse.dispatch import take_answering_backend
+
+        _answered_by = take_answering_backend()
+        if _answered_by:
+            record["answered_by"] = _answered_by
         record["hash"] = _record_hash(record)
         lead = ""
         try:  # STRESS1-10: a torn last line (a write cut off mid-record) must not swallow the next one

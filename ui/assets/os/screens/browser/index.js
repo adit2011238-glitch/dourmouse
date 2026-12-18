@@ -138,6 +138,7 @@ export default {
     let raf = 0;
     let regionKey = '';
     let actionKey = '';
+    let googleStep = '';
     let reloadMode = '';
     let offPane = null;
     const hist = makeHistory(50);
@@ -454,10 +455,12 @@ export default {
       renderTabs(v);
       paintTools(v);
       const web = isWebUrl(v.url);
-      const key = String(web);
+      const key = web + '|' + googleStep;
       if (key !== actionKey) {
         actionKey = key;
+        const g = GOOGLE_ACTIONS[googleStep];
         ctx.chrome.setActions([
+          ...(g ? [{ id: 'google', label: g.label, spec: g.spec, disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
           {
             id: 'ext', label: 'Open externally', disabled: !web,
             spec: 'Opens the address this pane is showing in the system browser. It changes nothing here.',
@@ -662,6 +665,43 @@ export default {
       const target = dir === 'back' ? hist.back() : hist.forward();
       if (!target) return;
       loadHistoryEntry(target);
+    }
+
+    /* Google sign-in lives in the Dourmouse Chrome, a real Chrome with its own profile (Google refuses embedded browsers).
+       Step 1 opens it with nothing attached so the owner signs in by hand; step 2 connects the AI to that signed-in window. */
+    const GOOGLE_ACTIONS = {
+      open: { label: 'Sign in to Google', path: 'open', spec: 'Opens Chrome on Google\'s sign-in page, in its own profile. You type your password there yourself. Nothing is attached to it and Dourmouse types nothing.' },
+      signing_in: { label: 'Connect the AI', path: 'connect', spec: 'Use this once you are signed in. Chrome restarts with a control port on this Mac only, keeps your sign-in, and the AI can then use your Google session.' },
+      install: { label: 'Google sign-in needs Chrome', path: '', disabled: true, spec: 'Google Chrome is not installed in Applications. Install it, then come back here to sign in to Google.' },
+      ready: { label: 'Close Google Chrome', path: 'quit', spec: 'Closes the Dourmouse Chrome and its control port. Your sign-in stays saved in its profile.' },
+    };
+    let googleSeq = 0;
+    async function refreshGoogle() {
+      const mine = ++googleSeq;
+      try {
+        const d = await ctx.api.get('/api/os/browser/google');
+        if (disposed || mine !== googleSeq) return; /* a newer answer is already in */
+        googleStep = d && d.step ? String(d.step) : '';
+        paint();
+      } catch (err) {
+        if (isAbort(err) || disposed || mine !== googleSeq) return;
+        googleStep = '';
+        paint();
+        ctx.notify({ level: 'warn', title: 'Google sign-in', detail: 'Could not read the Chrome sign-in state.', action: { label: 'Retry', onClick: () => refreshGoogle() } });
+      }
+    }
+
+    async function googleAct(path) {
+      try {
+        const d = await ctx.api.post('/api/os/browser/google/' + path, {});
+        googleSeq += 1; /* this answer is newer than any status read in flight */
+        googleStep = d && d.step ? String(d.step) : googleStep;
+        paint();
+      } catch (err) {
+        if (isAbort(err)) return;
+        ctx.notify({ level: 'warn', title: 'Google sign-in', detail: (err && err.message) || 'Chrome did not open.' });
+        refreshGoogle();
+      }
     }
 
     function openExternally() {
@@ -1471,7 +1511,7 @@ export default {
       /* somebody else (the agent over the bridge) showed or hid the view */
       viewShown = model.open;
       if (googleSignInBlocked(model.url)) {
-        note('Google does not allow sign-in inside any embedded browser, including this one. Use Open externally to sign in with your own browser. Pages that need no sign-in, such as YouTube, work here.', 'warn');
+        note('Google does not allow sign-in inside an embedded browser. Use Sign in to Google in the toolbar: it opens Chrome, you sign in there, then Connect the AI.', 'warn');
       }
       paint();
       if (att) paintWatch();
@@ -1535,6 +1575,7 @@ export default {
     hooks.set(ctx, {
       shutDown,
       async refresh() {
+        refreshGoogle();
         await connectPane();
         await loadAttached();
         await loadBookmarks();
@@ -1574,6 +1615,7 @@ export default {
       paintBookmarks();
       loadBookmarks();
     }
+    refreshGoogle();
     await connectPane();
     /* left during the pane-state round trip: shutDown has run, so leave the request queued for the
        next visit and do not navigate the native view over the screen now showing (U1-2) */

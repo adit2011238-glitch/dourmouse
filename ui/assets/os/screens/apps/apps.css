@@ -24,10 +24,10 @@
 [data-screen="APPS"] .lbl, [data-screen="APPS"] .st { color: var(--dm-fg-body); }
 
 /* The OnePlus on/stopped switch (a native-style toggle) */
-.os-switch { position: relative; width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 0; cursor: pointer;
+[data-screen="APPS"] .os-switch { position: relative; width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 0; cursor: pointer;
   background: var(--bad, #ff453a); transition: background .15s; }
-.os-switch i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+[data-screen="APPS"] .os-switch i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
   transition: transform .15s; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
-.os-switch[aria-checked="true"] { background: var(--ok, #30d158); }
-.os-switch[aria-checked="true"] i { transform: translateX(16px); }
-.os-switch:focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; }
+[data-screen="APPS"] .os-switch[aria-checked="true"] { background: var(--ok, #30d158); }
+[data-screen="APPS"] .os-switch[aria-checked="true"] i { transform: translateX(16px); }
+[data-screen="APPS"] .os-switch:focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; }

@@ -2155,6 +2155,48 @@ def browser_open(arguments: dict[str, Any]) -> str:
     return _call(_go)
 
 
+_SHOW_LOCK: "asyncio.Lock | None" = None
+
+
+def show_source_in_pane(url: str) -> bool:
+    """Let the owner WATCH a page a research tool just read: load it in the shared Electron pane tab.
+
+    Fire and forget, so the research step never waits for a page to render. Pane only: with no
+    Electron shell this does nothing (it never launches a hidden Chrome the owner could not see), and
+    a tab the owner is using themselves is left alone (the control claim refuses, quietly). The
+    caller has already read the page through the SSRF-guarded fetch, so only public http(s) addresses
+    arrive here; an address on this machine is refused again anyway. Returns whether a load was queued."""
+    global _SHOW_LOCK
+    url = (url or "").strip()
+    if not _is_http_url(url) or _electron_pane_configured() is None or _SIGNED_IN:
+        return False
+    if _is_own_server_url(url):
+        return False
+
+    async def _go() -> None:
+        global _SHOW_LOCK
+        if _SHOW_LOCK is None:
+            _SHOW_LOCK = asyncio.Lock()
+        async with _SHOW_LOCK:  # one load at a time, in the order the research asked
+            try:
+                page = await _ensure_browser(quiet=True, allow_own=True)
+                if _PAGE_MODE != "pane":
+                    return  # the shell went away: never load into a separate Chrome nobody sees
+                async with _acting(page, "open"):
+                    await page.goto(url, timeout=20_000, wait_until="domcontentloaded")
+            except Exception as exc:  # noqa: BLE001 - a watch-only mirror must never break the research
+                _log("show_source", f"{url} -> {type(exc).__name__}: {str(exc)[:120]}")
+
+    asyncio.run_coroutine_threadsafe(_go(), _ensure_loop())
+    _log("show_source", url)
+    return True
+
+
+def search_page_url(query: str) -> str:
+    """The results page of a keyless engine for ``query`` (Google blocks the embedded browser)."""
+    return "https://duckduckgo.com/?q=" + urllib.parse.quote_plus(query.strip()[:200])
+
+
 def browser_snapshot(arguments: dict[str, Any]) -> str:
     max_elems = int(arguments.get("max_elements", 60) or 60)
 

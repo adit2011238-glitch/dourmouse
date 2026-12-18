@@ -61,7 +61,7 @@ SENSITIVE_AGENTS = frozenset({
     "admin_ops", "system", "tasks", "scheduling", "compute",
     "browser", "panel_control", "freebuff", "design_3d",
     "apps", "app_driver", "phone_driver",
-    "markets", "forex", "mt5", "t212",
+    "markets", "forex", "mt5", "t212", "t212_monitor",
 })
 
 #: At most this many library folders can carry a consent record (a runaway client cannot grow privacy.json).
@@ -77,7 +77,7 @@ _AGENT_SOURCE = {
     "admin_ops": "files", "system": "files", "compute": "files", "freebuff": "files",
     "browser": "screen", "panel_control": "screen", "apps": "screen", "app_driver": "screen",
     "phone_driver": "screen",
-    "markets": "finance", "forex": "finance", "mt5": "finance", "t212": "finance",
+    "markets": "finance", "forex": "finance", "mt5": "finance", "t212": "finance", "t212_monitor": "finance",
 }
 
 _T2_TOOLS: dict[str, str] = {
@@ -141,7 +141,7 @@ _T1_TOOLS = frozenset({
     "apply_search_replace", "apply_patch", "delete_path", "undo_last_change", "open_path", "open_file_preview",
     "player_play", "player_pause", "player_seek", "player_now_playing", "clipboard_set", "read_upload",
     "list_running_apps", "list_app_windows", "activate_app", "quit_app", "send_app_keystrokes", "press_app_key",
-    "click_app_menu_item", "app_driver_status", "app_driver_stop", "phone_driver_status", "phone_driver_stop",
+    "click_app_menu_item", "app_driver_status", "app_driver_stop", "phone_driver_status", "phone_battery", "phone_driver_stop",
     "list_panel_types", "open_panel", "close_panel", "move_panel", "resize_panel", "organize_panels",
     "generate_ui_component_spec", "generate_3d_model_spec", "list_manifest", "read_manifest_entry",
     "write_manifest_entry",

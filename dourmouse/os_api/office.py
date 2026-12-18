@@ -37,7 +37,7 @@ FLOORS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "dev_coding", "code_claude", "code_codex", "code_deepseek", "code_nvidia",
         "code_ollama", "compute", "browser", "panel_control", "apps", "app_driver", "phone_driver", "design_3d")),
     ("fin", "Finance & Media", (
-        "forex", "freebuff", "google_workspace", "markets", "media", "music", "mt5", "t212")),
+        "forex", "freebuff", "google_workspace", "markets", "media", "music", "mt5", "t212", "t212_monitor")),
     ("lounge", "Lounge", ("mail",)),
 )
 

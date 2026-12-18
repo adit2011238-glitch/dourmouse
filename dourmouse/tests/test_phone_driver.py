@@ -360,12 +360,18 @@ def test_setup_needs_the_cable_and_prefers_the_tailscale_address():
 
 # ---- allow every app by default (2026-12-15) --------------------------------
 
-def test_every_app_is_allowed_by_default_except_the_deny_list(monkeypatch):
+def test_every_app_is_allowed_by_default_except_tailscale(monkeypatch):
     monkeypatch.delenv("DOURMOUSE_PHONE_ALLOW_ALL", raising=False)
-    for pkg in (CHROME, "com.oneplus.camera", "com.instagram.android", "com.example.anything"):
-        policy.check_drivable(pkg)  # does not raise
-    for pkg in ("com.android.settings", "com.android.vending", "com.google.android.apps.walletnfcrel", "com.tailscale.ipn",
-                "com.termux", "com.bitwarden.mobile", "com.some.bank.app", "com.google.android.apps.authenticator2"):
+    for pkg in (CHROME, "com.oneplus.camera", "com.instagram.android", "com.android.settings", "com.android.vending",
+                "com.google.android.apps.walletnfcrel", "com.termux", "com.bitwarden.mobile", "com.some.bank.app"):
+        policy.check_drivable(pkg)  # owner's typed yes of 2026-12-15: the wide deny list is off
+    for pkg in ("com.tailscale.ipn", "com.tailscale.ipn.android", "com.example.tailscale.helper"):
+        assert code_of(policy.check_drivable, pkg) == "denied", pkg
+
+
+def test_the_wide_deny_list_returns_when_allow_all_is_off(monkeypatch):
+    monkeypatch.setenv("DOURMOUSE_PHONE_ALLOW_ALL", "0")
+    for pkg in ("com.android.settings", "com.termux", "com.bitwarden.mobile", "com.tailscale.ipn"):
         assert code_of(policy.check_drivable, pkg) == "denied", pkg
 
 
@@ -384,3 +390,10 @@ def test_the_kill_switch_still_stops_everything(monkeypatch):
         assert code_of(driver.snapshot, runner=Phone()) == "killed"
     finally:
         safety.release_kill("test")
+
+
+def test_adb_always_uses_our_own_server_port_even_before_wireless_setup(monkeypatch):
+    """Finding 249: the cable path used the default adb server (port 5037), which Splashtop XDisplay's older adb owns
+    and which a newer adb kills and restarts, dropping the phone."""
+    monkeypatch.setattr(wireless, "saved_address", lambda: None)
+    assert adb._env()["env"]["ANDROID_ADB_SERVER_PORT"] == wireless.SERVER_PORT

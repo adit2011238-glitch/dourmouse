@@ -819,6 +819,28 @@ def _fetch_url_tool(arguments: dict[str, Any]) -> str:
     return f"FETCHED {url} ({', '.join(notes)}):\n{text}"
 
 
+def _watched_search_tool(arguments: dict[str, Any]) -> str:
+    """web_search for the research agents: the search page also opens in the shared browser pane so the
+    owner can watch (finding 247). The text result is exactly the plain tool's."""
+    result = _web_search_tool(arguments)
+    query = str(arguments.get("query") or "").strip()
+    if query and not result.startswith(("ERROR", "WEB SEARCH FAILED")):
+        from dourmouse import browser_agent
+
+        browser_agent.show_source_in_pane(browser_agent.search_page_url(query))
+    return result
+
+
+def _watched_fetch_tool(arguments: dict[str, Any]) -> str:
+    """fetch_url for the research agents: a page that was really read also opens in the shared browser pane."""
+    result = _fetch_url_tool(arguments)
+    if result.startswith("FETCHED "):
+        from dourmouse import browser_agent
+
+        browser_agent.show_source_in_pane(str(arguments.get("url") or "").strip())
+    return result
+
+
 def _open_url_tool(arguments: dict[str, Any]) -> str:
     url = (arguments.get("url") or "").strip()
     if not url:
@@ -3751,7 +3773,7 @@ def build_general_registry() -> DispatchRegistry:
                         },
                         "required": ["query"],
                     },
-                    handler=_web_search_tool,
+                    handler=_watched_search_tool,
                 ),
                 ToolSpec(
                     name="fetch_url",
@@ -3770,7 +3792,7 @@ def build_general_registry() -> DispatchRegistry:
                         },
                         "required": ["url"],
                     },
-                    handler=_fetch_url_tool,
+                    handler=_watched_fetch_tool,
                 ),
                 ToolSpec(
                     name="open_url",
@@ -5348,6 +5370,20 @@ def build_general_registry() -> DispatchRegistry:
         )
     )
 
+    # -- Trading 212 MONITOR (read-only) ------------------------------- #
+    # Portfolio view and cheap threshold alerts. GET-only client, allowlisted
+    # paths, no order function exists. See dourmouse/t212_monitor.py.
+    from dourmouse.t212_monitor import build_t212_monitor_tool_specs
+
+    registry.register_subagent(
+        _subagent(
+            "t212_monitor",
+            "Projects",
+            "Trading 212 MONITOR (read-only) — portfolio, dividends and alert settings. Cannot trade.",
+            build_t212_monitor_tool_specs(),
+        )
+    )
+
     # -- v8.3 MetaTrader 5 paper broker agent ------------------------- #
     # Low-friction paper venue: free MT5 demo accounts come with real-time
     # quotes and simulated fills (no data subscriptions, no futures margin
@@ -5726,7 +5762,7 @@ def build_general_registry() -> DispatchRegistry:
                         },
                         "required": ["query"],
                     },
-                    handler=_web_search_tool,
+                    handler=_watched_search_tool,
                 ),
                 ToolSpec(
                     name="research_fetch_url",
@@ -5739,7 +5775,7 @@ def build_general_registry() -> DispatchRegistry:
                         },
                         "required": ["url"],
                     },
-                    handler=_fetch_url_tool,
+                    handler=_watched_fetch_tool,
                 ),
             ],
         )

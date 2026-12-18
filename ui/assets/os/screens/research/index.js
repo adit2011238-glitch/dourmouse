@@ -21,6 +21,7 @@ import { loopBoxes, stagesSub, countsLine, claimTag, safeFilename, shorten } fro
 import { SourceWidget } from './source-widget.js';
 import { graphSvg } from './graph-svg.js';
 import { mountJobsPanel } from './jobs-panel.js';
+import { mountBrowserPanel } from './browser-panel.js';
 
 const CLAIM_SHOW = 60;
 
@@ -46,6 +47,7 @@ export default {
     setHtml(root, html`
       <div id="rsConfirm"></div>
       <div class="card rs-jobs"><div class="lbl">Research jobs</div><div id="rsJobs" data-region></div><div id="rsJob"></div></div>
+      <div id="rsBrowser"></div>
       <div class="card"><div class="lbl">Research questions</div><div id="rsQs" data-region></div></div>
       <div class="grid2 rs-mid">
         <div class="card"><div class="lbl">Claims</div><div id="rsClaims" data-region></div></div>
@@ -62,6 +64,7 @@ export default {
     const graphEl = $('rsGraph');
     const claimsEl = $('rsClaims');
     const guard = () => ctx.signal.aborted;
+    mountBrowserPanel($('rsBrowser'), ctx);
     const jobs = mountJobsPanel($('rsJobs'), $('rsJob'), confirmEl, ctx);
 
     /* ---------------- stage bar ---------------- */

@@ -305,8 +305,9 @@ def launch(*, remote_control: bool = True, headless: bool = False, url: str = ""
     write_preferences(folder)
     with contextlib.suppress(OSError):
         (folder / "DevToolsActivePort").unlink()
-    args = [str(binary), f"--user-data-dir={folder}", "--no-first-run", "--no-default-browser-check",
-            "--password-store=basic", "--disable-features=PasswordManagerOnboarding"]
+    # Plain Chrome while the owner signs in: only the profile folder and two first-run flags, nothing Google could read
+    # as a modified or automated browser (finding 253). Passwords are already off through the profile's preferences.
+    args = [str(binary), f"--user-data-dir={folder}", "--no-first-run", "--no-default-browser-check"]
     if remote_control:
         args += ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1"]
     if headless:

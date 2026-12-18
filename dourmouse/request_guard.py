@@ -159,6 +159,10 @@ OWNER_ONLY_POST: frozenset[str] = frozenset({
     "/api/os/goals/create",
     "/api/os/browser/history/clear",
     "/api/os/browser/bookmarks/remove",
+    # Google sign-in: opens, restarts and closes the Dourmouse Chrome (the control port is a way in to the owner's session).
+    "/api/os/browser/google/open",
+    "/api/os/browser/google/connect",
+    "/api/os/browser/google/quit",
     # Sends the owner's remembered work history to a cloud model (R5-12).
     "/api/profile/generate",
     # Destructive housekeeping.

@@ -35,9 +35,9 @@ def find_adb() -> str | None:
 
 
 def _env() -> dict[str, Any]:
-    """Extra subprocess arguments: the cable-free phone is driven through our own adb server."""
-    if not wireless.saved_address():
-        return {}
+    """Extra subprocess arguments: the phone is always driven through our own adb server, never the default one on
+    port 5037. Another program (Splashtop XDisplay bundles adb 1.0.40) can own that port, and an adb of another
+    version kills and restarts it, which drops the phone link mid-task."""
     return {"env": {**os.environ, "ANDROID_ADB_SERVER_PORT": wireless.SERVER_PORT}}
 
 
@@ -210,6 +210,12 @@ def tap(serial: str, x: int, y: int, runner: Runner = subprocess.run) -> None:
 
 def swipe(serial: str, x1: int, y1: int, x2: int, y2: int, ms: int = 300, runner: Runner = subprocess.run) -> None:
     run(["shell", "input", "swipe", *(str(int(v)) for v in (x1, y1, x2, y2, ms))], serial=serial, runner=runner)
+
+
+def wake(serial: str, runner: Runner = subprocess.run) -> None:
+    """Wake the screen and ask Android to drop the lock screen. A trusted (Smart Lock) phone opens; a locked one stays on its lock screen."""
+    keyevent(serial, "KEYCODE_WAKEUP", runner)
+    run(["shell", "wm", "dismiss-keyguard"], serial=serial, runner=runner, lenient=True)
 
 
 def keyevent(serial: str, key: str, runner: Runner = subprocess.run) -> None:

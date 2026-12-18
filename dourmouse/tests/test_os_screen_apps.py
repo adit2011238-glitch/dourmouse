@@ -201,7 +201,7 @@ class TestRegistry:
         out = node(tmp_path, "R.ids = reg.IDS; R.groups = reg.SIDEBAR_GROUPS;")
         starts = [out["ids"].index(g[1]) for g in out["groups"]]
         assert starts == sorted(starts)
-        assert out["ids"][starts[-1]:] == ["SETTINGS", "APPS", "OFFICE"]
+        assert out["ids"][starts[-1]:] == ["SETTINGS", "APPS", "OFFICE", "IPHONE"]
 
 
 class TestSourceRules:

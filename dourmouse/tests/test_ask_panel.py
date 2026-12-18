@@ -146,7 +146,7 @@ def test_the_gate_event_carries_tool_and_risk():
     src = (ROOT / "dourmouse" / "webui.py").read_text(encoding="utf-8")
     assert '"risk": approval_risk(tool_name)' in src and '"tool": tool_name' in src
     assert 'self._serve_static("ask.html")' in src
-    assert re.search(r'rel in \("shell.html", "ask.html"\)', src), "the panel gets the same strict script policy as the shell"
+    assert re.search(r'rel in \("shell.html", "ask.html"(, "portfolio.html")?\)', src), "the panel gets the same strict script policy as the shell"
 
 
 # ---- node: the page helpers and the window rules -------------------------------------------------------------------

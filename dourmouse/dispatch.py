@@ -996,6 +996,57 @@ def _claims_already_done(text: str) -> bool:
     return bool(_ALREADY_DONE_RE.search(text or ""))
 
 
+#: The backend that answered the latest top-level model call on this thread (read by ChatSession for the ledger).
+_LAST_ANSWER = threading.local()
+
+
+def take_answering_backend() -> dict[str, str] | None:
+    """The backend that answered this thread's latest turn, once; None when no model call was made."""
+    value = getattr(_LAST_ANSWER, "backend", None)
+    _LAST_ANSWER.backend = None
+    return value
+
+
+#: Marks a tool_use/tool_result transcript entry that was replayed from a backend which ran the tool itself (the
+#: Claude CLI over MCP). Those calls never become tool messages in the conversation, so the history holds nothing
+#: about them unless _tool_log_note writes it.
+_VIA_MCP = "mcp"
+_TOOL_LOG_HEADER = "[Dourmouse tool log"
+_TOOL_LOG_MAX_CALLS = 8
+
+
+def _tool_log_note(transcript: list[dict[str, Any]]) -> str:
+    """The app's own record of the tools a backend ran for this reply, to sit in the history behind the reply.
+
+    A backend that runs tools itself (the Claude CLI over MCP) returns only text. The call and its result were shown
+    on screen and written to the ledger, but the next turn's model saw just "Done, it worked" and had nothing to check
+    that against, so it later said the search never happened (finding 249). The note is built from the transcript, the
+    same record the screen and the ledger use, so what the model is told can only be what really ran. Results are cut
+    short: the full text stays in the ledger.
+    """
+    calls: list[str] = []
+    pending: dict[str, Any] | None = None
+    for e in transcript:
+        if e.get("via") != _VIA_MCP:
+            continue
+        if e.get("type") == "tool_use":
+            pending = e
+        elif e.get("type") == "tool_result":
+            use = pending if pending and pending.get("name") == e.get("name") else {}
+            args = " ".join(str(use.get("raw_arguments") or "").split())[:100]
+            result = " ".join(str(e.get("text") or "").split())[:110]
+            calls.append(f"{e.get('name')}({args}) -> {result}")
+            pending = None
+    if not calls:
+        return ""
+    shown_calls = calls[:_TOOL_LOG_MAX_CALLS]
+    more = f"; and {len(calls) - len(shown_calls)} more" if len(calls) > len(shown_calls) else ""
+    return (
+        f"\n\n{_TOOL_LOG_HEADER}, written by the app and not by you: these tool calls really ran for the reply above "
+        f"and their results are what the reply is based on: " + "; ".join(shown_calls) + more + "]"
+    )
+
+
 def _backend_unavailable(exc: BaseException) -> bool:
     """True when the provider refused outright and no retry will change that: billing (402), a rejected key
     (401), a forbidden account (403) or a model this backend does not have (404). B-001, B-015: Ollama Cloud answering 402 used to end the turn there."""
@@ -4143,7 +4194,8 @@ _CLAUDE_ORCHESTRATOR_FRAMING = (
     "unrelated contexts; ignore them here, they are not what this "
     "session is asking about. Use a real dourmouse tool whenever the "
     "request needs real data or a real action. Never fabricate a "
-    "result. Be direct — answer first, skip preamble.]\n\n"
+    "result. Earlier turns may end with a line that starts '[Dourmouse tool log': it is the app's own record of "
+    "tools that really ran for that reply, so trust it over your memory, and never write such a line yourself. Be direct — answer first, skip preamble.]\n\n"
 )
 
 
@@ -5081,6 +5133,14 @@ def run_dispatch_messages(
             report = _run_dispatch_loop(messages, registry, max_turns, ctx)
             if depth == 0:
                 privacy.tag_new_messages(messages, _first_new, _turn)
+                # Tool calls a backend ran itself are not in `messages`: leave the app's own log of them behind the
+                # reply, so the next turn can tell what really ran. It carries the request's sources, so Private mode
+                # and a withdrawn consent remove it like any other answer built from a sensitive result.
+                _note = _tool_log_note(report.get("transcript") or [])
+                if _note and messages and messages[-1].get("role") == "assistant" and isinstance(messages[-1].get("content"), str):
+                    messages[-1]["content"] = messages[-1]["content"] + _note
+                    if _turn.sources:
+                        messages[-1][privacy.PRIV_TAG] = sorted(set(messages[-1].get(privacy.PRIV_TAG) or []) | set(_turn.sources))
     finally:
         stack.pop()
         # Note: unlike the old shared-list version, there is no
@@ -5780,7 +5840,7 @@ def _run_dispatch_loop(
 
             if routed:
                 plan_agents = {routed}
-                matches = [{"name": routed, "score": 99.0}]
+                matches: list[dict[str, Any]] = [{"name": routed, "score": 99.0}]
             else:
                 matches = find_agents_for_query(registry, last_user, limit=2)
                 plan_agents = {
@@ -6221,6 +6281,14 @@ def _run_dispatch_loop(
                 restorer.finish()
         message = response.choices[0].message
         _switched = getattr(message, "dourmouse_backend_fallback", None)
+        if ctx.depth == 0:
+            # Which backend answered this turn: ChatSession writes it into the ledger record (it was only on screen
+            # before, so after the fact nothing said whether a turn ran on Ollama Cloud or on the Claude CLI).
+            _LAST_ANSWER.backend = {
+                "backend": _switched["backend"] if _switched else _backend_label(client),
+                "model": _switched["model"] if _switched else str(model or ""),
+                **({"fallback_reason": str(_switched["reason"])[:120]} if _switched else {}),
+            }
         if _switched and ctx.depth == 0:
             # B-001, B-015: say plainly that another backend answered and why, in the model line and in the log.
             _emit_event(
@@ -6255,13 +6323,13 @@ def _run_dispatch_loop(
                 continue
             _mcp_use_entry = {
                 "type": "tool_use", "name": _mcp_name,
-                "raw_arguments": _mcp_rec.get("raw_arguments", ""),
+                "raw_arguments": _mcp_rec.get("raw_arguments", ""), "via": _VIA_MCP,
             }
             transcript.append(_mcp_use_entry)
             _emit_event(event_sink, _mcp_use_entry, ctx=ctx)
             _mcp_result_entry = {
                 "type": "tool_result", "name": _mcp_name,
-                "text": str(_mcp_rec.get("result_text") or ""),
+                "text": str(_mcp_rec.get("result_text") or ""), "via": _VIA_MCP,
             }
             transcript.append(_mcp_result_entry)
             _emit_event(event_sink, _mcp_result_entry, ctx=ctx)
