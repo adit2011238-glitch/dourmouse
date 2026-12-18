@@ -10,6 +10,7 @@ contain the expected words. Nothing from these runs is written to the training t
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import denylist, formatting as fmt, trace
+from . import collect_v2, denylist, formatting as fmt, trace
 from . import realtask_common as common
 
 W = "https://en.wikipedia.org/wiki/"
@@ -150,7 +151,14 @@ def run_task(browser: Any, runner: Any, task: dict[str, Any], max_steps: int = M
         browser.reset()
         trace.new_task()
         for _ in range(max_steps):
-            text, c = runner.ask(view_for(runner.name, task["goal"], browser.snapshot(), history, local_view))
+            idmap: dict[str, str] = {}
+            v2 = local_view == "v2" and runner.name == "local"
+            if v2:
+                empty = browser.state()[0] == "about:blank"
+                prompt, idmap = collect_v2.view(task["goal"], "" if empty else browser.b.browser_snapshot({"max_elements": 250}), history)
+            else:
+                prompt = view_for(runner.name, task["goal"], browser.snapshot(), history, local_view)
+            text, c = runner.ask(prompt)
             cost += c
             call = common.parse(text)
             if call is None:
@@ -161,11 +169,11 @@ def run_task(browser: Any, runner: Any, task: dict[str, Any], max_steps: int = M
                 break
             steps += 1
             try:
-                out = browser.act(call)
+                out = browser.act(collect_v2.real_call(call, idmap) if v2 else call)
             except Exception as exc:  # noqa: BLE001 - a failed act is the model's result, shown to it next turn
                 out = f"FAILED: {type(exc).__name__}: {exc}"
             head = out.split("\n", 1)[0][:100]
-            history.append(f"{call['name']} {call.get('arguments')} -> {head}")
+            history.append(collect_v2.history_line(call, out) if v2 else f"{call['name']} {call.get('arguments')} -> {head}")
             url, body = browser.state()
             if url != "about:blank" and denylist.denied(url):
                 why = "landed on a denied page"
@@ -187,8 +195,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base-model", default=common.BASE_MODEL)
     ap.add_argument("--claude-model", default=common.CLAUDE_MODEL)
     ap.add_argument("--skip-claude", action="store_true")
-    ap.add_argument("--local-view", choices=["masked", "raw"], default="masked")
+    ap.add_argument("--local-view", choices=["masked", "raw", "v2"], default="masked")
     ap.add_argument("--only", default="")
+    ap.add_argument("--baseline", type=Path, help="reuse the Claude rows of an earlier results.json (same tasks)")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--max-steps", type=int, default=MAX_STEPS)
     a = ap.parse_args(argv)
@@ -198,12 +207,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no trained adapter at {a.adapter}: the local model is skipped", flush=True)
     runners: list[Any] = [] if a.skip_claude else [common.Claude(CLAUDE_SYSTEM, a.claude_model)]
     if adapter:
-        runners.append(common.Local(adapter, fmt.SYSTEM, a.base_model))
+        system = collect_v2.SYSTEM if a.local_view == "v2" else fmt.SYSTEM
+        runners.append(common.Local(adapter, system, a.base_model))
     if not runners:
         print("nothing to run")
         return 0
     browser = Browser()
     runs: dict[str, list[dict[str, Any]]] = {}
+    if a.baseline:
+        ids = {t["id"] for t in tasks}
+        rows = json.loads(a.baseline.read_text(encoding="utf-8"))["tasks"]["claude"]
+        runs["claude"] = [r for r in rows if r["id"] in ids]
     for runner in runners:
         for task in tasks:
             row = run_task(browser, runner, task, a.max_steps, a.local_view)
