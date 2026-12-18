@@ -165,6 +165,20 @@ THEMES = [
     "follow links: start at a named public page and follow one link on it to another page",
 ]
 
+#: Extra themes for the step kinds round one did badly: second steps, link following, searching, inferred pages.
+FOCUS_THEMES = [
+    "compare two or three things by opening each of their pages (Wikipedia articles: animals, cities, foods, sports, tools, people)",
+    "compare the home pages or documentation pages of two open projects or organisations",
+    "follow links: open a named Wikipedia article, then open a related article by clicking a link on it (set start to the first article)",
+    "follow links: start at a public home page and click through to a named section such as Documentation, Downloads, About, News or Learn",
+    "search then open: find a book on Project Gutenberg by title when its number is not known (set start to https://www.gutenberg.org/)",
+    "search then open: use a site's own search (Wikipedia, MDN, PyPI, Python docs) and open the matching result (set start to the site)",
+    "the answer is a different page than the one named: e.g. the capital city of a country, the author of a book, the inventor of a thing; "
+    "the needed page is the answer's Wikipedia article",
+    "Python docs: open a specific tutorial chapter or library page, starting from https://docs.python.org/3/",
+    "home page of a well known organisation or project, asked by name only",
+]
+
 _GEN = ("Write {n} different small web browsing tasks on this theme: {theme}. Each must be doable on public pages with no login. "
         "Use a wide spread of subjects, including less famous ones, and very different phrasings (commands, questions, casual). "
         "Do not use any of these subjects: water, Mount Everest, K2, Canberra, Hamlet, Shakespeare, the Moon, Olympics, gold, speed of light, "
@@ -176,11 +190,11 @@ _GEN = ("Write {n} different small web browsing tasks on this theme: {theme}. Ea
         '"start": ""}}. One item in pages per page that must be visited. Set "start" to a full https address only for follow-link or search-box tasks.')
 
 
-def make_tasks(out: Path, batches: int, n: int, model: str) -> None:
+def make_tasks(out: Path, batches: int, n: int, model: str, themes: list[str] = THEMES) -> None:
     claude = common.Claude("You write web test tasks. Reply with JSON only.", model)
     path = out / "tasks.jsonl"
     seen = {json.loads(x)["goal"].lower() for x in path.read_text().splitlines()} if path.exists() else set()
-    jobs = [THEMES[i % len(THEMES)] for i in range(batches)]
+    jobs = [themes[i % len(themes)] for i in range(batches)]
 
     def one(job: tuple[int, str]) -> tuple[list[dict[str, Any]], float]:
         i, theme = job
@@ -294,11 +308,13 @@ def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
     splits: dict[str, list[str]] = {"train": [], "valid": [], "test": []}
     meta: list[str] = []
     seen: set[str] = set()
+    fresh = out / "fresh_tasks.json"  # a second, unseen test set: its pages never become training data
+    held = [re.compile(p, re.I) for t in json.loads(fresh.read_text()) for p, _ in t["pages"]] if fresh.exists() else []
     for t in trajs:
         if not t["ok"]:
             continue
         key = t["goal_key"]
-        if _TEST_WORDS.search(key) or any(test_page(r.get("page", "")) for r in t["rows"]):
+        if _TEST_WORDS.search(key) or any(test_page(r.get("page", "")) or any(h.search(r.get("page", "")) for h in held) for r in t["rows"]):
             continue
         h = int(hashlib.sha256(key.encode()).hexdigest(), 16)
         part = "test" if h % 100 < 15 else "valid" if h % 100 < 22 else "train"
@@ -313,7 +329,9 @@ def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
             example = {"messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": row["prompt"]},
                                     {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {
                                         "name": call["name"], "arguments": call.get("arguments") or {}}}]}]}
-            splits[part].append(json.dumps(example, ensure_ascii=False))
+            # second steps, clicks and typing are rare next to first opens, so training sees them three times
+            later = part == "train" and call["name"] != "done" and (call["name"] != "browser_open" or "\nDID " in row["prompt"])
+            splits[part] += [json.dumps(example, ensure_ascii=False)] * (3 if later else 1)
             if part == "test":
                 host = re.sub(r"^https?://([^/]+).*", r"\1", row.get("page") or "")
                 meta.append(json.dumps({"id": f"{h % 10 ** 10}-{n}", "tag": apps.web_tag(host), "src": "browser", "task": key,
@@ -341,10 +359,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--of", type=int, default=1)
     ap.add_argument("--max-usd", type=float, default=2.0)
     ap.add_argument("--model", default=COLLECT_MODEL)
+    ap.add_argument("--focus", action="store_true", help="write tasks for the step kinds the first round did badly")
     a = ap.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
     if a.mode == "tasks":
-        make_tasks(a.out, a.batches, a.per_batch, a.model)
+        make_tasks(a.out, a.batches, a.per_batch, a.model, FOCUS_THEMES if a.focus else THEMES)
     elif a.mode == "run":
         run(a.out, a.worker, a.of, a.max_usd, a.model)
     else:

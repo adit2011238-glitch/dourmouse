@@ -197,11 +197,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--skip-claude", action="store_true")
     ap.add_argument("--local-view", choices=["masked", "raw", "v2"], default="masked")
     ap.add_argument("--only", default="")
+    ap.add_argument("--tasks", type=Path, help="a JSON list of tasks (id, kind, goal, pages) to use instead of the built-in 30")
     ap.add_argument("--baseline", type=Path, help="reuse the Claude rows of an earlier results.json (same tasks)")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--max-steps", type=int, default=MAX_STEPS)
     a = ap.parse_args(argv)
-    tasks = [t for t in TASKS if not a.only or t["id"] in a.only.split(",")][: a.limit or None]
+    every = json.loads(a.tasks.read_text(encoding="utf-8")) if a.tasks else TASKS
+    tasks = [t for t in every if not a.only or t["id"] in a.only.split(",")][: a.limit or None]
     adapter = common.adapter_ready(a.adapter)
     if a.adapter and adapter is None:
         print(f"no trained adapter at {a.adapter}: the local model is skipped", flush=True)
