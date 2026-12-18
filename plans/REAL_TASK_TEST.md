@@ -16,3 +16,11 @@
     python -m dourmouse.finetune.realtask_phone --out DIR --adapter ADAPTER_DIR [--allow-send]
 
 Locked in code to Instagram and the one chat with Ayse Ertam: other chats and apps refused, every message must end with ` -ai`, Enter never used, sending off without `--allow-send`, no posting or deleting. Run only when nothing else is driving the phone. 4 tasks (3 without sending); the phone model does not exist yet.
+
+## First trained adapter (2026-12-18): failed
+Adapter `adapter-20261218-1720` (600 iterations, 69 minutes, validation loss 0.054).
+
+- Real tasks: **0/30** (Claude 29/30). Scripted held-out: **0.675** (gate 0.90); search tag 0.38 (floor 0.70). Gate failed. Nothing promoted.
+- The harness is not the cause: on training-shaped prompts the adapter answers in the right format and often exactly.
+- Cause: the training prompts are not the real ones. They carry a masked goal label plus a TARGET line, masked page labels, and typed text as `<TEXT n>`. A plain-language goal is new to it (it invents element names and arguments), and it could not type real words even when right.
+- Next version needs plain-language goals, unmasked public page labels, the real made-up query text and real page choices (recorded from Claude doing public tasks), not scripted ones. More iterations on this data will not help.
