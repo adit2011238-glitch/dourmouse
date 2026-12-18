@@ -122,3 +122,35 @@ def test_second_run_refused_while_first_active():
 
     cb.run_code_brown(runner=inner)
     assert seen["second"]["text"] == "Code brown is already running."
+
+
+def _node(cls="android.widget.TextView", text="", rid="", bounds="[0,0][0,0]"):
+    return f'<node text="{text}" resource-id="{rid}" class="{cls}" bounds="{bounds}">'
+
+
+def _dialog(headline="Remove this chat from your inbox?", primary="Remove"):
+    return "".join(
+        [
+            _node(text=headline, rid="x:id/igds_alert_dialog_headline", bounds="[217,1200][863,1300]"),
+            _node(text=primary, rid="x:id/igds_alert_dialog_primary_button", bounds="[217,1356][863,1492]"),
+            _node(text="Cancel", rid="x:id/igds_alert_dialog_cancel_button", bounds="[217,1493][863,1629]"),
+        ]
+    )
+
+
+def test_script_presses_remove_only_on_the_exact_dialog():
+    from dourmouse.phone_driver import code_brown_script as script
+
+    assert script.remove_button(_dialog()) == [217, 1356, 863, 1492]
+    assert script.remove_button(_dialog(headline="Delete account?")) is None
+    assert script.remove_button(_dialog(primary="Block")) is None
+    assert script.remove_button("") is None
+
+
+def test_script_reads_names_and_skips_preview_lines():
+    from dourmouse.phone_driver import code_brown_script as script
+
+    xml = _node(text="Alice Example", bounds="[252,957][600,1000]") + _node(
+        text="preview", bounds="[252,1003][600,1040]"
+    ) + _node(text="Bob Example", bounds="[252,1171][600,1214]")
+    assert script.chat_rows(xml) == [("Alice Example", 957), ("Bob Example", 1171)]

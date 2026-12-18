@@ -77,6 +77,8 @@ def run_code_brown(
                 [_python(), "-W", "ignore", str(SCRIPT)],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=RUN_TIMEOUT_SECONDS,
                 env=env,
             )
