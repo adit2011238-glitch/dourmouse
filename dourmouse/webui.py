@@ -520,6 +520,8 @@ class WebConfirmationGate:
         # caller of this one shared gate instance (e.g. hands_free's own
         # session.ask call never sets this).
         self.autonomous = False
+        # The chat tab this gate serves; set where the per-tab gate is made. An iPhone tab is announced on ntfy.
+        self.tab_id = ""
 
     def set_emit(self, emit: Callable[[dict[str, Any]], None]) -> None:
         self._emit = emit
@@ -571,6 +573,9 @@ class WebConfirmationGate:
         from dourmouse import attention
 
         attention.approval_requested(confirm_id)
+        from dourmouse.phone import ntfy_notify
+
+        ntfy_notify.approval_requested(confirm_id, prompt_text, tool_name, getattr(self, "tab_id", ""))
         try:
             self._emit(event)
             approved = pending.wait(getattr(self, "_should_stop", None))
@@ -579,6 +584,7 @@ class WebConfirmationGate:
         with self._lock:
             self._pending.pop(confirm_id, None)
         attention.approval_settled(confirm_id, pending.answered, pending.window_gone, approved)
+        ntfy_notify.approval_settled(confirm_id)
         return approved
 
     def ask_owner(self, prompt_text: str) -> bool | None:
@@ -4637,8 +4643,9 @@ class _Handler(BaseHTTPRequestHandler):
             # v4.0: token exchange — sets the dourmouse_session cookie.
             self._handle_login()
             return
-        if parsed.path == "/api/phone/pair/finish":
+        if parsed.path in ("/api/phone/pair/finish", "/api/phone/ntfy/answer"):
             # Mobile Dourmouse: a phone with a one-time code has no token yet. The code is the credential.
+            # An ntfy button cannot carry the token either; its one-use signed answer is the credential.
             if not self._os_api("POST", parsed):
                 self._send_json({"ok": False, "error": "phone pairing is unavailable"}, status=503)
             return
@@ -5971,6 +5978,7 @@ class _Handler(BaseHTTPRequestHandler):
                     except Exception:  # noqa: BLE001 - a project read must never break chat
                         pass
                 gate = WebConfirmationGate(lambda _e: None)
+                gate.tab_id = tab_id
                 lock = threading.Lock()
                 self.server.sessions_by_tab[tab_id] = session
                 self.server.gates_by_tab[tab_id] = gate
