@@ -86,6 +86,22 @@ build. Nothing was signed, installed on the iPhone or run on the OnePlus.
 10. Re-sign every 7 days: with the phone connected, press Run again in Xcode. The app stops opening when the profile
     expires; your pairing survives a re-sign because the Keychain item stays.
 
+## No Xcode on your Mac: build in the cloud
+
+`.github/workflows/ios-app.yml` builds the app on a GitHub Mac (which has Xcode), runs the DourmouseKit tests there with
+`swift test`, and uploads an unsigned `Dourmouse.ipa`. It runs on every push to `iphone-native-app` that touches `ios/`,
+or by hand (GitHub > Actions > ios-app > Run workflow).
+
+1. Open the finished run, download the `Dourmouse-unsigned-ipa` artifact, unzip it.
+2. Install Sideloadly (sideloadly.io) or AltStore (altstore.io) on the Mac.
+3. Plug in the iPhone, tap Trust, turn on Developer Mode (Settings > Privacy & Security).
+4. In Sideloadly choose the ipa, type your Apple ID yourself, press Start. Then trust the profile under Settings > General >
+   VPN & Device Management.
+5. Re-sign every 7 days, same as the Xcode route.
+
+The iOS code had never been compiled when this was added, so the first cloud build may fail on small errors; read the
+`build-log` artifact. macOS runner minutes cost about 10 times the Linux rate against the GitHub allowance.
+
 ## Free signing, checked against current sources
 
 - Profiles from a free Personal Team last 7 days (Apple Developer forums, DTS). Confirmed.

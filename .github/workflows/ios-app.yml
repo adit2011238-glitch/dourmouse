@@ -1,0 +1,58 @@
+# Builds the Dourmouse iPhone app on a GitHub Mac, so Xcode is not needed on the owner's Mac.
+# Output: an UNSIGNED Dourmouse.ipa artifact. Sign and install it with Sideloadly or AltStore (see docs/ios_native_app.md).
+name: ios-app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [iphone-native-app]
+    paths: ["ios/**", ".github/workflows/ios-app.yml"]
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Logic tests (DourmouseKit)
+        working-directory: ios/Dourmouse/Packages/DourmouseKit
+        run: swift test
+
+      - name: Generate the Xcode project
+        working-directory: ios/Dourmouse
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build unsigned for iPhone
+        working-directory: ios/Dourmouse
+        run: |
+          xcodebuild -project Dourmouse.xcodeproj -scheme Dourmouse -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee build.log | tail -40
+
+      - name: Package the ipa
+        working-directory: ios/Dourmouse
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Dourmouse.app Payload/
+          zip -qr Dourmouse.ipa Payload
+          ls -l Dourmouse.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dourmouse-unsigned-ipa
+          path: ios/Dourmouse/Dourmouse.ipa
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: ios/Dourmouse/build.log
+          retention-days: 7
