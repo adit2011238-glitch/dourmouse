@@ -32,6 +32,7 @@ MAX_ELEMENTS = 40
 
 _LOCK = threading.RLock()
 _GOAL: contextvars.ContextVar[str] = contextvars.ContextVar("finetune_goal", default="")
+_TARGET: contextvars.ContextVar[str] = contextvars.ContextVar("finetune_target", default="")
 _state: dict[str, Any] = {"masker": None, "obs": {}, "task": None, "step": 0}
 
 #: phone tool name -> action type recorded
@@ -56,8 +57,13 @@ def trace_path() -> Path:
     return user_config_dir() / "finetune" / "steps.jsonl"
 
 
-def set_goal(label: str) -> contextvars.Token:
-    """A short goal label for the steps that follow ('send_reply', 'read_notes'). Masked like any text."""
+def set_goal(label: str, target: str = "") -> contextvars.Token:
+    """A short goal label for the steps that follow ('send_reply', 'read_notes'). Masked like any text.
+
+    ``target`` is what the next act is aimed at (an address, a link's label, a key). It is masked the same way as page
+    labels, so a link named in the goal gets the same placeholder as that link on the screen and the model can match
+    them. Key names from a fixed list are kept as they are."""
+    _TARGET.set(str(target or "")[:200])
     return _GOAL.set(str(label or "")[:60])
 
 
@@ -162,6 +168,13 @@ def _rotate(path: Path) -> None:
         pass
 
 
+def _goal_target(m: Masker) -> str:
+    t = _TARGET.get()
+    if not t:
+        return ""
+    return t if t in _SAFE_KEYS or _REF.match(t) else m.text(t)
+
+
 def _browser_step_denied(action: dict[str, Any], observation: dict[str, Any] | None) -> bool:
     """A browser step on a deny-listed page, or one that opens a deny-listed address, is dropped whole. A page whose
     address was never seen (no observation yet) is dropped too: the deny list cannot vouch for it."""
@@ -186,7 +199,7 @@ def write_step(source: str, action: dict[str, Any], result: dict[str, Any], obse
             _state["step"] += 1
             obs = observation if observation is not None else _state["obs"].get(source) or {}
             line = {"v": SCHEMA_VERSION, "origin": origin, "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "src": source,
-                    "task": _state["task"], "step": _state["step"], "goal": m.text(_GOAL.get()) if _GOAL.get() else "",
+                    "task": _state["task"], "step": _state["step"], "goal": m.text(_GOAL.get()) if _GOAL.get() else "", "target": _goal_target(m),
                     "app": obs.get("app", action.get("app", "")), "tag": obs.get("tag", "other"),
                     "obs": obs, "action": action, "result": result}
             text = json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n"

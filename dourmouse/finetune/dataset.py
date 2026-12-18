@@ -76,7 +76,7 @@ def to_example(step: dict[str, Any], history: list[str]) -> dict[str, Any] | Non
     call = fmt.action_to_call(step.get("src", "phone"), step["action"])
     if call is None:
         return None
-    prompt = fmt.render_prompt(step.get("obs") or {}, step.get("goal", ""), history, step.get("src", "phone"))
+    prompt = fmt.render_prompt(step.get("obs") or {}, step.get("goal", ""), history, step.get("src", "phone"), step.get("target", ""))
     return {"messages": [{"role": "system", "content": fmt.SYSTEM}, {"role": "user", "content": prompt},
                          {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": call}]}]}
 

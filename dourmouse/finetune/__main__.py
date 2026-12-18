@@ -2,7 +2,7 @@
 
   coverage [--packages FILE | --live]   every app vs its real task count and playbook (--live asks adb, read-only; never while the phone is being driven)
   stats                      what the collector has written so far (no content shown)
-  build   --out DIR          build train/valid/test from the traces (--extra FILE.jsonl, --synthetic N for a pipeline smoke test)
+  build   --out DIR [--src browser]  build train/valid/test from the traces (--extra FILE.jsonl, --synthetic N for a pipeline smoke test)
   train   --data DIR --out DIR [--model ID] [--iters N] [--dry-run] [--force]
   predict --data DIR --model ID [--adapter DIR] --out FILE      run the model over the held-out steps
   gate    --data DIR --preds FILE (--cloud-preds FILE | --cloud-score X) [--promote]
@@ -39,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("build")
     b.add_argument("--out", required=True, type=Path)
     b.add_argument("--extra", action="append", default=[], type=Path)
+    b.add_argument("--src", choices=["phone", "browser"], help="keep only steps from this source (the Browser model uses browser)")
     b.add_argument("--synthetic", type=int, default=0, help="add N made-up tasks (origin synthetic, train only) to smoke-test the pipeline")
     t = sub.add_parser("train")
     t.add_argument("--data", required=True, type=Path)
@@ -70,6 +71,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "build":
         steps = dataset.read_steps([*dataset.default_inputs(), *a.extra])
+        if a.src:
+            steps = [x for x in steps if x.get("src") == a.src]
+        if a.src == "browser":  # steps written before the target field existed carry no instruction to learn from
+            steps = [x for x in steps if "target" in x]
         if a.synthetic:
             steps += synth.make_steps(a.synthetic)
         print(json.dumps(dataset.build(steps, a.out), indent=2))

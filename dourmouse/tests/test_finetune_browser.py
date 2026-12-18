@@ -112,3 +112,14 @@ def test_collector_sites_are_all_allowed_by_the_deny_list():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert not [u for u in mod.ALLOWED_PREFIXES if denylist.denied(u)]
+
+
+def test_goal_target_is_masked_like_page_labels_and_reaches_the_prompt():
+    trace.observe_browser("URL: https://news.example.com/a\nTITLE: t\nELEMENTS:\n- e1 [a] 'Jane Doe wins the prize'\n")
+    trace.set_goal("open_site", "Jane Doe wins the prize")
+    trace.browser_step("click", "e1")
+    trace.browser_finish("CLICKED e1", False)
+    row = json.loads(trace.trace_path().read_text().splitlines()[0])
+    assert "jane" not in json.dumps(row).lower()
+    assert row["target"] == row["obs"]["elements"][0]["label"]  # same placeholder, so the model can match them
+    assert "TARGET " + row["target"] in formatting.render_prompt(row["obs"], row["goal"], [], "browser", row["target"])

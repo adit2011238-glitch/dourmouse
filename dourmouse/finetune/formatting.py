@@ -29,12 +29,15 @@ _TOOL_TO_KEY = {v: k for k, v in TOOL_NAMES.items()}
 SYSTEM = _BASE_SYSTEM + " Tools: " + ", ".join(sorted(TOOL_NAMES.values())) + "."
 
 
-def render_prompt(obs: dict[str, Any], goal: str = "", history: list[str] | None = None, source: str = "phone") -> str:
+def render_prompt(obs: dict[str, Any], goal: str = "", history: list[str] | None = None, source: str = "phone",
+                  target: str = "") -> str:
     lines = [f"SOURCE {source}", f"APP {obs.get('app', '')} [{obs.get('tag', 'other')}]"]
     if obs.get("host"):
         lines.append(f"PAGE {obs['host']}")
     if goal:
         lines.append(f"GOAL {goal}")
+    if target:
+        lines.append(f"TARGET {target}")
     for h in (history or [])[-3:]:
         lines.append(f"DID {h}")
     lines.append("SCREEN")

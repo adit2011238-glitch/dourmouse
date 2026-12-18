@@ -12,7 +12,9 @@ Safe by construction (all four are checked, not assumed):
 
     nice -n 19 .venv/bin/python scripts/finetune_collect_browser.py --tasks 100 [--kinds search_site,read_page] [--log out.json]
 
-Stop at any time with Ctrl-C, SIGTERM, or by creating ``<user_config_dir>/finetune/STOP``.
+Stop at any time with Ctrl-C, SIGTERM, or by creating ``<user_config_dir>/finetune/STOP`` (or the file named by
+``DOURMOUSE_STOP_FILE``). To run several workers at once give each its own ``DOURMOUSE_CONFIG_DIR`` and the same
+``DOURMOUSE_TRACE_SALT``, then pass their steps files to ``python -m dourmouse.finetune build --extra``.
 """
 from __future__ import annotations
 
@@ -75,7 +77,8 @@ def pause(lo: float = 1.2, hi: float = 2.8) -> None:
 
 
 def check_stop() -> None:
-    if _STOP or STOP_FILE.exists():
+    extra = os.environ.get("DOURMOUSE_STOP_FILE", "")
+    if _STOP or STOP_FILE.exists() or (extra and Path(extra).exists()):
         raise SystemExit("stop requested")
 
 
@@ -102,8 +105,17 @@ def snap() -> tuple[str, list[tuple[str, str, str]], str]:
     return out, [(a, b.lower(), d) for a, b, _q, d in ELEMENT.findall(out)], url
 
 
-def pick(els, roles: tuple[str, ...], rng: random.Random, same_host: str | None = None) -> str | None:
-    cands = [r for r, role, label in els if role.split(":")[0] in roles and label and 2 < len(label) < 60 and not AVOID.search(label)
+GOAL = ""
+
+
+def aim(target: str) -> None:
+    """Say what the next act is aimed at. The goal text is masked like page labels, so a link named here gets the same
+    placeholder as that link on the screen."""
+    trace.set_goal(GOAL, target)
+
+
+def pick(els, roles: tuple[str, ...], rng: random.Random) -> tuple[str, str] | None:
+    cands = [(r, label) for r, role, label in els if role.split(":")[0] in roles and label and 2 < len(label) < 60 and not AVOID.search(label)
              and not label.startswith("/") and "unlabeled" not in label]
     return rng.choice(cands) if cands else None
 
@@ -111,10 +123,12 @@ def pick(els, roles: tuple[str, ...], rng: random.Random, same_host: str | None 
 def click_some(els, roles: tuple[str, ...], rng: random.Random, tries: int = 3) -> bool:
     """Click one link or button. A covered or refused element is skipped (its failed step is traced as failed)."""
     for _ in range(tries):
-        r = pick(els, roles, rng)
-        if not r:
+        hit = pick(els, roles, rng)
+        if not hit:
             return False
+        r, label = hit
         try:
+            aim(label)
             call(B.browser_click, target=r)
             pause(2.0, 3.5)
             return True
@@ -127,10 +141,10 @@ def click_some(els, roles: tuple[str, ...], rng: random.Random, tries: int = 3) 
     return False
 
 
-def box(els) -> str | None:
+def box(els) -> tuple[str, str] | None:
     for r, role, label in els:
         if role in ("input:search", "input:text", "textarea") or "search" in label.lower() and role.startswith("input"):
-            return r
+            return r, label
     return None
 
 
@@ -144,8 +158,10 @@ def task(kind: str):
 def start(kind: str, goal: str, url: str) -> None:
     if not url.startswith("https://") or denylist.denied(url) or not any(url.startswith(s) for s in ALLOWED_PREFIXES):
         raise Abort(f"address not allowed: {urlparse(url).netloc}")
+    global GOAL
+    GOAL = goal
     trace.new_task()
-    trace.set_goal(goal)
+    aim(url)
     call(B.browser_open, url=url)
     pause()
 
@@ -154,16 +170,19 @@ def start(kind: str, goal: str, url: str) -> None:
 def search_site(rng: random.Random) -> None:
     start("search_site", "search_and_open", rng.choice(["https://en.wikipedia.org", "https://www.wikipedia.org", "https://duckduckgo.com", "https://developer.mozilla.org"]))
     _, els, _ = snap()
-    ref = box(els)
-    if not ref:
+    found = box(els)
+    if not found:
         raise Abort("no search box")
-    call(B.browser_fill, target=ref, value=rng.choice(QUERIES))
+    aim(found[1])
+    call(B.browser_fill, target=found[0], value=rng.choice(QUERIES))
     pause(0.5, 1.2)
     _, els, _ = snap()
     button = next((r for r, role, label in els if role == "button" and label.strip().lower() == "search"), None)
     if button:
+        aim("Search")
         call(B.browser_click, target=button)
     else:
+        aim("Enter")
         call(B.browser_press, key="Enter")
     pause(2.0, 3.5)
     _, els, _ = snap()
@@ -198,7 +217,9 @@ def read_page(rng: random.Random) -> None:
     start("read_page", "read_page", rng.choice(ARTICLES))
     snap()
     for _ in range(rng.choice([1, 2, 3])):
-        call(B.browser_press, key=rng.choice(["PageDown", "PageDown", "End", "Space"]))
+        key = rng.choice(["PageDown", "PageDown", "End", "Space"])
+        aim(key)
+        call(B.browser_press, key=key)
         pause(0.8, 1.6)
         _, els, _ = snap()
     if rng.random() < 0.6:
@@ -210,9 +231,9 @@ def read_page(rng: random.Random) -> None:
 def fill_form(rng: random.Random) -> None:
     start("fill_form", "fill_form", rng.choice(FORMS))
     _, els, _ = snap()
-    fields = [r for r, role, label in els if role in ("input:text", "input:email", "input:tel", "input:password", "textarea") and "password" not in role]
-    rng.shuffle(fields)
-    for ref in fields[: rng.choice([1, 2, 3])]:
+    fields = [(r, label) for r, role, label in els if role in ("input:text", "input:email", "input:tel", "textarea") and label]
+    for ref, label in fields[: rng.choice([1, 2, 3])]:
+        aim(label)
         call(B.browser_fill, target=ref, value=rng.choice(DUMMY))  # fill only; the form is never submitted
         pause(0.4, 1.0)
     snap()
@@ -223,6 +244,7 @@ def hop_two_sites(rng: random.Random) -> None:
     a, b = rng.sample(HOMES, 2)
     start("hop_two_sites", "compare_sites", a)
     snap()
+    aim(b)
     call(B.browser_open, url=b)
     pause()
     snap()
