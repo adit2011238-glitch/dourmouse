@@ -520,11 +520,11 @@ def _strings_in_args(arguments: Any) -> list[str]:
 # Placeholders (PRIV-2)
 # --------------------------------------------------------------------------- #
 
-_PLACEHOLDER = re.compile(r"\[(CARD|IBAN|ID|EMAIL|PHONE|ADDRESS)_(\d{1,5})\]")
+_PLACEHOLDER = re.compile(r"\[(CARD|IBAN|ID|EMAIL|PHONE|ADDRESS|PERSON|POSTCODE|PLACE|ORG)_(\d{1,5})\]")
 #: Never written back into a tool call: a card or bank number does not leave
 #: through the model's actions either. The owner's reply still shows it.
 _NOT_FOR_ARGUMENTS = frozenset({"CARD", "IBAN"})
-_KINDS = ("CARD", "IBAN", "ID", "EMAIL", "PHONE", "ADDRESS")
+_KINDS = ("CARD", "IBAN", "ID", "EMAIL", "PHONE", "ADDRESS", "PERSON", "POSTCODE", "PLACE", "ORG")
 
 _EVERYWHERE = frozenset({"*"})
 _RECIPIENT_FIELDS = frozenset({"to", "cc", "bcc", "recipient", "recipients", "email", "emails", "attendee",
@@ -758,6 +758,9 @@ def history_safe(text: str, mapping: PlaceholderMap) -> str:
 
     try:
         redacted, _ = PiiRedactor(owner_emails()).redact(mapping.mask_text(text), mapping)
+        from dourmouse.privacy_names import mask_names
+
+        redacted, _ = mask_names(redacted, mapping, use_env_detector=False)
     except PlaceholderMapFull:
         return "[PRIVACY: this text held more personal identifiers than the chat can swap and was left out.]"
     return redacted
@@ -1468,10 +1471,19 @@ def gate_tool_result(
 
     try:
         redacted, counts = PiiRedactor(owner_emails()).redact(text, turn.placeholders)
+        from dourmouse.privacy_names import DetectorUnavailable, mask_names
+
+        if tier != "T0":  # public pages are full of places and names the owner does not mind sending
+            redacted, name_counts = mask_names(redacted, turn.placeholders, tier=tier)
+            counts = {**counts, **name_counts}
     except PlaceholderMapFull:
         turn.tiers["T3"] += 1
         return ("NOT SENT: this chat already holds too many distinct personal identifiers to swap safely, so the "
                 "result stayed on this Mac. Start a new chat to continue.")
+    except DetectorUnavailable:
+        turn.tiers["T3"] += 1
+        return ("NOT SENT: the local name detector is switched on but did not answer, so this sensitive result "
+                "stayed on this Mac instead of going out unmasked. Start Ollama or switch the detector off.")
     if counts:
         turn.redactions.update(counts)
         redacted += ("\n[PRIVACY: personal identifiers were replaced by placeholders such as [EMAIL_1]. Use them "
