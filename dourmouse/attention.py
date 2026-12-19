@@ -338,6 +338,11 @@ class AttentionStore:
             "toast": delivery["toast"] and toast, "native": delivery["native"],
             "native_text": self.native_text(item), "counts": self.counts(),
         })
+        if kind == "needs_you" and delivery["native"] and source != "approvals":
+            # An approval is announced by its own path (it carries the buttons); everything else goes to ntfy too.
+            from dourmouse.phone import ntfy_notify
+
+            ntfy_notify.attention_added(self.native_text(item))
         return {**item, "new": True}
 
     def _trim(self, db: sqlite3.Connection) -> None:
