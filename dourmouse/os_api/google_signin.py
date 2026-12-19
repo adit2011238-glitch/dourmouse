@@ -23,10 +23,11 @@ can still reach a local control port, so the port exists only after "Connect the
 
 from __future__ import annotations
 
+import contextlib
 import threading
 from typing import Any
 
-from dourmouse import chrome_profile
+from dourmouse import chrome_keeper, chrome_mirror, chrome_profile
 
 from . import ApiError, Request, route
 
@@ -51,13 +52,21 @@ def state() -> dict[str, Any]:
         "password_saving": st.get("password_saving", "unknown"),
         "last_error": st.get("last_error", ""),
         "profile_dir": st.get("profile_dir", ""),
+        "keeper": chrome_keeper.enabled(),
+        "port_open": bool(st.get("control_port")),
     }
 
 
 def open_signin() -> dict[str, Any]:
     """Chrome on Google's sign-in page, no control port. A Chrome that is already open is left as it is."""
     with _LOCK:
+        chrome_keeper.KEEPER.hold_for_signin()
         try:
+            if chrome_profile.live_port() is not None:  # sign-in never happens with a control port open
+                with contextlib.suppress(Exception):
+                    chrome_mirror.MIRROR.stop()
+                if not chrome_profile.quit_chrome():
+                    raise ApiError(409, "The Dourmouse Chrome did not close in time, so sign-in did not start.")
             chrome_profile.launch(remote_control=False, url=chrome_profile.SIGNIN_URL)
         except chrome_profile.ChromeProfileError as exc:
             raise ApiError(409, str(exc)) from exc
@@ -71,7 +80,11 @@ def connect() -> dict[str, Any]:
             running_plain = chrome_profile.lock_pid() is not None and chrome_profile.live_port() is None
             if running_plain and not chrome_profile.quit_chrome():
                 raise ApiError(409, "The Dourmouse Chrome did not close in time, so the AI was not connected.")
-            chrome_profile.launch(remote_control=True)
+            with contextlib.suppress(Exception):
+                chrome_mirror.MIRROR.stop()
+            info = chrome_profile.launch(remote_control=True)
+            chrome_keeper.KEEPER._owned_pid = int(info.get("pid") or 0)
+            chrome_keeper.KEEPER.release()
         except chrome_profile.ChromeProfileError as exc:
             raise ApiError(409, str(exc)) from exc
     return state()
@@ -79,8 +92,6 @@ def connect() -> dict[str, Any]:
 
 def _forget_signed_in_selection() -> None:
     """The browser tools stop acting in the signed-in Chrome once it is closed."""
-    import contextlib
-
     with contextlib.suppress(Exception):  # closing Chrome must not fail on the agent's bookkeeping
         from dourmouse import browser_agent
         browser_agent._select_engine(False)
@@ -88,6 +99,9 @@ def _forget_signed_in_selection() -> None:
 
 def close() -> dict[str, Any]:
     with _LOCK:
+        chrome_keeper.KEEPER.hold_closed()
+        with contextlib.suppress(Exception):
+            chrome_mirror.MIRROR.stop()
         _forget_signed_in_selection()
         try:
             gone = chrome_profile.quit_chrome()

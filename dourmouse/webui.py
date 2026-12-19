@@ -9704,6 +9704,13 @@ def serve_forever(
         )
     except Exception:  # noqa: BLE001, S110 - a broken neuro import never blocks serving
         print("Neural orchestrator: off")
+    try:
+        from dourmouse.chrome_keeper import KEEPER
+
+        if KEEPER.start():
+            print("Browser pane Chrome: kept running once signed in (Settings can turn it off)")
+    except Exception as exc:  # noqa: BLE001 - the Browser pane falls back to its own view; serving goes on
+        print(f"Browser pane Chrome: not started ({type(exc).__name__})")
     ended_on_purpose = False
     try:
         server.serve_forever()
@@ -9721,6 +9728,10 @@ def serve_forever(
     finally:
         if ended_on_purpose:
             run_marker.clean()
+        with contextlib.suppress(Exception):
+            from dourmouse.chrome_keeper import KEEPER
+
+            KEEPER.shutdown()  # closes the Chrome the keeper started; the sign-in stays in its profile
         if server.live_runtime is not None:
             server.live_runtime.stop()
         if server.scheduler_runner is not None:

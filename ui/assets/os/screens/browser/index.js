@@ -38,6 +38,7 @@ import { confirmHere } from '../../kit/confirm-card.js';
 import { createPrivacy } from './privacy-ui.js';
 import { createControl } from './control-ui.js';
 import { createManage } from './manage-ui.js';
+import { createChromeView } from './chrome-view.js';
 import { createSplit, loadSplitStyles, removeSplitStyles } from './split.js';
 import { profileLabel } from './manage-model.js';
 import { ago, clock } from '../../kit/format.js';
@@ -139,6 +140,9 @@ export default {
     let regionKey = '';
     let actionKey = '';
     let googleStep = '';
+    const mirror = createChromeView({ api: ctx.api, notify: (n) => ctx.notify(n), onInfo: () => { if (surface === 'mirror' && !disposed) { if (!dirty) paint(); } } });
+    let googleAccount = '';
+    let googleTimer = false;
     let reloadMode = '';
     let offPane = null;
     const hist = makeHistory(50);
@@ -222,6 +226,7 @@ export default {
           <div class="cb-privacy-slot" id="bwPrivacy"></div>
           <div class="cb-control-slot" id="bwControl"></div>
           <div class="bw-proxy" id="bwProxy" hidden></div>
+          <div class="bw-google" id="bwGoogle" role="status" hidden></div>
           <div class="cb-page" id="bwPage" data-region></div>
           <div class="cb-watch" id="bwWatch" data-region></div>
         </div>
@@ -271,6 +276,7 @@ export default {
     const sizeEl = $('bwSize');
     const presetsEl = $('bwPresets');
     const proxyEl = $('bwProxy');
+    const googleEl = $('bwGoogle');
     const pageEl = $('bwPage');
     const watchEl = $('bwWatch');
     const resR = $('bwResR');
@@ -322,6 +328,10 @@ export default {
 
     /* what the page area shows right now */
     function cur() {
+      if (surface === 'mirror') {
+        const m = mirror.info();
+        return { url: m.url, title: m.title, loading: false, back: m.back, fwd: m.fwd, error: null };
+      }
       if (surface === 'pane') {
         return { url: pendingUrl || model.url, title: model.url && !pendingUrl ? model.title : '', loading: model.loading || Boolean(pendingUrl && !model.error), back: model.canGoBack, fwd: model.canGoForward, error: model.error };
       }
@@ -381,7 +391,8 @@ export default {
     /* ---------------- painting ---------------- */
     function paintRegion(v) {
       let key;
-      if (electron && !pane) key = 'unavailable:nopane';
+      if (surface === 'mirror') key = 'mirror';
+      else if (electron && !pane) key = 'unavailable:nopane';
       else if (paneProblem) key = 'unavailable:' + paneProblem;
       else if (surface === 'pane' && !paneKnown) key = 'loading';
       else if (panel && surface === 'pane') key = 'panel:' + panel;
@@ -397,7 +408,9 @@ export default {
         return;
       }
       regionKey = key;
-      if (key === 'unavailable:nopane') {
+      if (key === 'mirror') {
+        states.populated(pageEl, mirror.root);
+      } else if (key === 'unavailable:nopane') {
         states.unavailable(pageEl, 'This Electron window has no browser pane bridge.', {
           detail: 'The preload script did not expose window.dourmouseShell.pane, so the native browser view cannot be used. Restart the app from the current build.',
         });
@@ -455,12 +468,13 @@ export default {
       renderTabs(v);
       paintTools(v);
       const web = isWebUrl(v.url);
-      const key = web + '|' + googleStep;
+      const key = web + '|' + googleStep + '|' + googleAccount;
       if (key !== actionKey) {
         actionKey = key;
         const g = GOOGLE_ACTIONS[googleStep];
         ctx.chrome.setActions([
-          ...(g ? [{ id: 'google', label: g.label, spec: g.spec, disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
+          ...(googleStep === 'ready' ? [{ id: 'google2', label: 'Sign in again', spec: 'Closes the signed-in view and opens Chrome on Google\'s sign-in page with no control port, for when Google asks you to sign in again. You type your password in that window yourself.', onClick: () => googleAct('open') }] : []),
+          ...(g ? [{ id: 'google', label: g.label, spec: g.spec, kind: googleStep === 'signing_in' ? 'primary' : '', disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
           {
             id: 'ext', label: 'Open externally', disabled: !web,
             spec: 'Opens the address this pane is showing in the system browser. It changes nothing here.',
@@ -559,6 +573,12 @@ export default {
     async function openWeb(url) {
       note('', '');
       closePanel();
+      if (surface === 'mirror') {
+        dirty = false;
+        await mirror.navigate(url);
+        if (!disposed) paint();
+        return;
+      }
       if (pane && !paneProblem) {
         if (surface === 'frame') teardownFrame();
         surface = 'pane';
@@ -642,6 +662,7 @@ export default {
     }
 
     function reload() {
+      if (surface === 'mirror') { mirror.nav('reload'); return; }
       if (surface === 'pane') {
         if (pane) safe(pane.nav(cur().loading && !model.error ? 'stop' : 'reload'));
       } else if (frameEl && hist.current()) {
@@ -658,6 +679,7 @@ export default {
     }
 
     function goHistory(dir) {
+      if (surface === 'mirror') { mirror.nav(dir); return; }
       if (surface === 'pane') {
         if (pane) safe(pane.nav(dir));
         return;
@@ -675,6 +697,59 @@ export default {
       install: { label: 'Google sign-in needs Chrome', path: '', disabled: true, spec: 'Google Chrome is not installed in Applications. Install it, then come back here to sign in to Google.' },
       ready: { label: 'Close Google Chrome', path: 'quit', spec: 'Closes the Dourmouse Chrome and its control port. Your sign-in stays saved in its profile.' },
     };
+    /* What the owner should do next, said where they are looking (no manual refresh needed). */
+    function googleMessage() {
+      if (googleStep === 'signing_in') {
+        return googleAccount
+          ? 'Signed in to Google as ' + googleAccount + '. Click Connect the AI so the AI can use this session.'
+          : 'Signed in? Finish signing in in the Chrome window, then click Connect the AI.';
+      }
+      if (googleStep === 'ready') {
+        return 'Your signed-in Chrome is shown here' + (googleAccount ? ' (' + googleAccount + ')' : '') + '. The AI works in this same Chrome.';
+      }
+      return '';
+    }
+
+    function paintGoogle() {
+      const text = googleMessage();
+      googleEl.hidden = !text;
+      googleEl.textContent = text;
+    }
+
+    function startGooglePoll() {
+      if (googleTimer || disposed) return;
+      googleTimer = true;
+      ctx.every(3000, () => refreshGoogle()); /* the shell's timers pause while the tab is hidden and stop with the screen */
+    }
+
+    /* The signed-in Chrome is the pane whenever it is running with its control port; otherwise the old views are the fallback. */
+    let wasReady = false;
+    function syncSurface() {
+      if (disposed) return;
+      const nowReady = googleStep === 'ready';
+      const justReady = nowReady && !wasReady; /* a page the owner opened from the app (a path on this server) stays */
+      wasReady = nowReady;
+      if (justReady && surface !== 'mirror') {
+        closePanel();
+        if (surface === 'frame') teardownFrame();
+        if (viewShown && pane) {
+          viewShown = false;
+          safe(pane.hide());
+        }
+        surface = 'mirror';
+        regionKey = '';
+        tabsSig = '';
+        mirror.start();
+        paint();
+      } else if (!nowReady && surface === 'mirror') {
+        mirror.stop();
+        surface = pane && !paneProblem ? 'pane' : 'frame';
+        regionKey = '';
+        tabsSig = '';
+        paint();
+      }
+    }
+
     let googleSeq = 0;
     async function refreshGoogle() {
       const mine = ++googleSeq;
@@ -682,11 +757,17 @@ export default {
         const d = await ctx.api.get('/api/os/browser/google');
         if (disposed || mine !== googleSeq) return; /* a newer answer is already in */
         googleStep = d && d.step ? String(d.step) : '';
+        googleAccount = d && d.account ? String(d.account) : '';
         paint();
+        paintGoogle();
+        syncSurface();
       } catch (err) {
         if (isAbort(err) || disposed || mine !== googleSeq) return;
         googleStep = '';
+        googleAccount = '';
         paint();
+        paintGoogle();
+        syncSurface();
         ctx.notify({ level: 'warn', title: 'Google sign-in', detail: 'Could not read the Chrome sign-in state.', action: { label: 'Retry', onClick: () => refreshGoogle() } });
       }
     }
@@ -696,7 +777,10 @@ export default {
         const d = await ctx.api.post('/api/os/browser/google/' + path, {});
         googleSeq += 1; /* this answer is newer than any status read in flight */
         googleStep = d && d.step ? String(d.step) : googleStep;
+        googleAccount = d && d.account ? String(d.account) : googleAccount;
         paint();
+        paintGoogle();
+        syncSurface();
       } catch (err) {
         if (isAbort(err)) return;
         ctx.notify({ level: 'warn', title: 'Google sign-in', detail: (err && err.message) || 'Chrome did not open.' });
@@ -772,6 +856,10 @@ export default {
     }
 
     function renderTabs(v) {
+      if (surface === 'mirror') {
+        if (tabsSig !== 'mirror') { tabsSig = 'mirror'; tabsEl.replaceChildren(); }
+        return;
+      }
       const list = pane && tm.tabs.length ? tm.tabs : [virtualTab(v)];
       const agentUrl = electron && att && att.attached ? att.page_url : '';
       const sig = tabsKey({ tabs: list }, agentUrl) + (pane ? 'p' : 'f') + (surface === 'frame' ? hostOf(v.url) : '');
@@ -1437,6 +1525,8 @@ export default {
     ctx.overlays.onChange(() => paint());
 
     function shutDown() {
+      googleTimer = false;
+      mirror.stop();
       if (disposed) return;
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
@@ -1616,6 +1706,7 @@ export default {
       loadBookmarks();
     }
     refreshGoogle();
+    startGooglePoll();
     await connectPane();
     /* left during the pane-state round trip: shutDown has run, so leave the request queued for the
        next visit and do not navigate the native view over the screen now showing (U1-2) */

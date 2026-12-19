@@ -17,6 +17,20 @@ never the owner's everyday Chrome profile. The owner signs in once by hand; the 
 
 Chat equivalent: the owner asks to "open the Dourmouse browser so I can sign in". The AI calls `dourmouse_chrome_open` with `control` false, so no control port exists while the owner types credentials. Only after the owner says they are signed in, connect (the Connect the AI button, or `dourmouse_chrome_open` with `restart` true and `control` true).
 
+## Always on (finding 255)
+Once signed in, Dourmouse starts the Dourmouse Chrome by itself when it starts, keeps it minimized out of sight, restarts
+it if it dies, and closes it when Dourmouse quits. The Browser pane shows that Chrome (clicks, scrolling, typing, tabs,
+address bar, back, forward, reload all work) instead of the old embedded view, which is only the fallback when Chrome is
+missing or not signed in yet. The AI works in the very same Chrome and the same tabs. Settings has a switch,
+**Keep Chrome running for the Browser pane** (on by default); off closes that Chrome and the pane goes back to its own view.
+
+Typing is never forwarded on Google's sign-in page or into a password field (the pane says so). If Google asks the owner
+to sign in again, use **Sign in again**: it closes the control port and opens the plain Chrome window for sign-in.
+
+**Security trade-off to tell the owner:** while the control port is open, any program running as the owner's macOS user can
+control that Chrome and the signed-in Google session. The port is on 127.0.0.1 only and random on every start; the
+switch above removes it.
+
 ## What the AI does
 - Signed in and connected: `browser_open` with `signed_in` true, then the usual snapshot, click, fill, extract loop
   (see browser-usage). Check `dourmouse_chrome_status` if unsure whether Chrome is running or the port is open.

@@ -1321,6 +1321,26 @@ def save_google_oauth_full_scopes_setting(enabled: bool) -> dict[str, Any]:
 GROUNDED_MODE_SETTING_KEY = "DOURMOUSE_GROUNDED_MODE"
 
 
+CHROME_KEEPER_SETTING_KEY = "DOURMOUSE_CHROME_KEEPER"
+
+
+def chrome_keeper_enabled() -> bool:
+    """Whether Dourmouse keeps the signed-in Chrome running for the Browser pane. On by default (owner's choice,
+    2026-12-16); only an explicit "0"/"false"/"no"/"off" turns it off. Read fresh from disk."""
+    raw = _read_user_config_file().get(CHROME_KEEPER_SETTING_KEY, "").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def save_chrome_keeper_setting(enabled: bool) -> dict[str, Any]:
+    """Persist the keep-Chrome-running switch. Same merge-on-write file as the other switches."""
+    path = user_env_path()
+    try:
+        update_user_config({CHROME_KEEPER_SETTING_KEY: "1" if enabled else "0"})
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "detail": f"could not write config: {exc}"}
+    return {"ok": True, "detail": "saved", "enabled": enabled, "path": str(path)}
+
+
 def grounded_mode_enabled() -> bool:
     """Whether Grounded Mode is currently on, read fresh from disk (same
     live-without-restart contract as orchestrator_model_setting()). Off by
