@@ -74,7 +74,15 @@ def connect() -> dict[str, Any]:
             chrome_profile.launch(remote_control=True)
         except chrome_profile.ChromeProfileError as exc:
             raise ApiError(409, str(exc)) from exc
+        _use_signed_in_chrome()
     return state()
+
+
+def _use_signed_in_chrome() -> None:
+    """"Connect the AI" means it: the browser tools act in the signed-in Chrome from here, not the signed-out pane."""
+    from dourmouse import browser_agent
+
+    browser_agent._select_engine(True)
 
 
 def _forget_signed_in_selection() -> None:
