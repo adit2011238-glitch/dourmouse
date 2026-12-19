@@ -48,7 +48,7 @@ import {
   watchLine, googleSignInBlocked, footnotes, makeHistory, sameAddress, tabsModel, tabsKey, tabLabel, zoomLabel, findLabel,
   downloadsModel, activeDownloads, downloadLine, formatBytes, groupHistory, bookmarksModel, bookmarkFor,
 } from './helpers.js';
-import { dellTabs } from '../dell/helpers.js';
+import { ownedTabs } from '../dell/helpers.js';
 
 const SVG = (body, extra = '') => raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ' + extra + '>' + body + '</svg>');
 const ICON = {
@@ -1523,8 +1523,8 @@ export default {
     let leavingDell = false;
     function ownerTabs(s) {
       const all = tabsModel(s);
-      const tabs = all.tabs.filter((t) => !dellTabs.has(t.id));
-      if (dellTabs.has(all.activeId) && !leavingDell) {
+      const tabs = all.tabs.filter((t) => !ownedTabs.has(t.id));
+      if (ownedTabs.has(all.activeId) && !leavingDell) {
         leavingDell = true;
         const next = tabs[tabs.length - 1];
         Promise.resolve(next ? pane.selectTab(next.id) : pane.newTab()).catch(() => {}).finally(() => { leavingDell = false; });
