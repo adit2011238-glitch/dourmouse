@@ -24,3 +24,28 @@ Adapter `adapter-20261218-1720` (600 iterations, 69 minutes, validation loss 0.0
 - The harness is not the cause: on training-shaped prompts the adapter answers in the right format and often exactly.
 - Cause: the training prompts are not the real ones. They carry a masked goal label plus a TARGET line, masked page labels, and typed text as `<TEXT n>`. A plain-language goal is new to it (it invents element names and arguments), and it could not type real words even when right.
 - Next version needs plain-language goals, unmasked public page labels, the real made-up query text and real page choices (recorded from Claude doing public tasks), not scripted ones. More iterations on this data will not help.
+
+## Round two: plain-language data (19 December 2026)
+
+Data: `collect_v2` had Claude (the small model) write public tasks and drive the headless logged-out Chrome on them,
+keeping only runs that reached the right pages. 3,776 successful tasks, about $2.65. The 30 test tasks and their
+pages were kept out. The model reads a shorter view (`--local-view v2`).
+
+| Run | Training | 30 test tasks | 30 fresh tasks | Held-out steps |
+|---|---|---|---|---|
+| Claude | none | 29 | 25 | not measured (see below) |
+| Round 1 | 1,101 tasks, 1,500 steps | 10 | 15 | 68.5% |
+| Round 2 | 3,776 tasks, 6,000 steps | 19 | 21 | 69.0% |
+| Round 3 | round 2 plus 3,000 steps, more "done" rows | 12 | 13 | 72.1% |
+
+The gate needs 27 of the 30 and 90% of held-out steps. No round passed, so nothing was promoted or switched on.
+
+- Round 2 is the best adapter (`finetune/browser/adapter-v2r2`).
+- Main faults: it reopens the same page until it runs out of steps, or guesses an address it cannot know (book
+  numbers). Adding many more "done" examples in round 3 made it stop too early instead.
+- The 30 test tasks guided which data was added after round 1, so the fresh set is the fairer number. It was written
+  by Claude and its pages were never trained on.
+- Claude's held-out score for rounds 2 and 3 is missing: the Claude command line could not sign in, so those answers
+  came back empty. The held-out gate fails on the model's own score regardless.
+- Ideas not tried: have the harness refuse an identical repeated step; hand over to Claude when the local model
+  loops; teach site search in place of guessed addresses; correct the model's own failed runs with Claude.
