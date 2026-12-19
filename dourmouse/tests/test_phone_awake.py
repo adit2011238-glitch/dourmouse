@@ -31,6 +31,10 @@ class Phone:
         out = ""
         if args[:2] == ["devices", "-l"]:
             out = "List of devices attached\nSER1\tdevice usb:1 model:ONEPLUS_A6010\n"
+        elif len(args) == 2 and args[0] == "shell" and "mWakefulness=" in args[1] and "mCurrentFocus" in args[1]:
+            out = self(["adb", "shell", "dumpsys", "power"]).stdout + "\n" + self(["adb", "shell", "dumpsys", "window"]).stdout
+            self.calls.pop()
+            self.calls.pop()
         elif args[:3] == ["shell", "dumpsys", "power"]:
             out = f"mWakefulness={'Awake' if self.awake else 'Dozing'}"
         elif args[:3] == ["shell", "dumpsys", "window"]:
@@ -96,3 +100,24 @@ def test_the_battery_tool_is_registered_read_only():
 
     spec = next(t for t in tools.build_phone_driver_tools() if t.name == "phone_battery")
     assert "confirm" not in str(getattr(spec, "permission", "")).lower()
+
+
+def test_search_refuses_plainly_when_the_phone_stays_on_the_lock_screen(monkeypatch):
+    from dourmouse.app_driver.errors import AppDriverError
+    from dourmouse.phone_driver import policy
+
+    monkeypatch.setenv("DOURMOUSE_PHONE_ALLOW_ALL", "1")
+    monkeypatch.setattr(driver.time, "sleep", lambda s: None)
+    phone = Phone(locked=True, awake_=True)
+    monkeypatch.setattr(awake, "ready_screen", lambda *a, **k: True)
+    orig = phone.__call__
+
+    def stubborn(cmd, **kw):
+        res = orig(cmd, **kw)
+        phone.locked = True
+        return res
+
+    with pytest.raises(AppDriverError) as err:
+        driver.search_web("weather in london", runner=stubborn)
+    assert "lock screen" in str(err.value) and "Unlock it once" in str(err.value)
+    assert not any(c[:2] == ["shell", "am"] for c in phone.calls)  # nothing was launched

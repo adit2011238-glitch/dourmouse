@@ -254,6 +254,18 @@ def test_three_failed_runs_switch_it_off_and_say_so(store, engine, feed):
     assert [i for i in feed.items() if i["kind"] == "needs_you" and "switched off after 3 failures" in i["title"]]
 
 
+def test_the_switched_off_card_settles_once_the_automation_runs_fine_again(store, engine, feed):
+    e = add(store, {"type": "tool", "tool": "bad_tool", "arguments": {}}, name="Flaky")
+    for _ in range(3):
+        engine.run(store.get(e["id"]), "x")
+    off = lambda: [i for i in feed.items() if "switched off after 3 failures" in i["title"]]  # noqa: E731
+    assert off()
+    store.set_enabled(e["id"], True)
+    fixed = dict(store.get(e["id"]), action={"type": "reminder", "text": "x"}, tool="", arguments={})
+    assert engine.run(fixed, "x")["status"] == "ok"
+    assert off() == []  # a later good run clears the stale "switched off" card
+
+
 def test_delivery_off_is_quiet_but_never_hides_a_needs_you_item(store, engine, feed):
     e = add(store, {"type": "reminder", "text": "x"}, delivery={"notify": False})
     engine.run(e, "x")

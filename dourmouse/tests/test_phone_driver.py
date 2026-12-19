@@ -40,6 +40,10 @@ class Phone:
         out = ""
         if args[:2] == ["devices", "-l"]:
             out = f"List of devices attached\nSER1\t{self.state} usb:1 model:ONEPLUS_A6010\n"
+        elif len(args) == 2 and args[0] == "shell" and "mWakefulness=" in args[1] and "mCurrentFocus" in args[1]:
+            out = self(["adb", "shell", "dumpsys", "power"]).stdout + "\n" + self(["adb", "shell", "dumpsys", "window"]).stdout
+            self.calls.pop()
+            self.calls.pop()
         elif args[:3] == ["shell", "dumpsys", "power"]:
             out = f"mWakefulness={'Awake' if self.awake else 'Dozing'}"
         elif args[:3] == ["shell", "dumpsys", "window"]:

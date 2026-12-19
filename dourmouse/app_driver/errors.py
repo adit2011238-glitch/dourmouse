@@ -14,6 +14,7 @@ CODES: dict[str, tuple[int, bool]] = {
     "denied": (403, True),
     "not_allowed": (403, True),
     "not_running": (404, False),
+    "not_found": (404, False),
     "stale": (409, True),
     "tree_changed": (409, True),
     "not_frontmost": (409, True),
