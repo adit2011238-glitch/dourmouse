@@ -49,3 +49,20 @@ The gate needs 27 of the 30 and 90% of held-out steps. No round passed, so nothi
   came back empty. The held-out gate fails on the model's own score regardless.
 - Ideas not tried: have the harness refuse an identical repeated step; hand over to Claude when the local model
   loops; teach site search in place of guessed addresses; correct the model's own failed runs with Claude.
+
+### Round 4: a bigger base model (Qwen3 4B)
+
+Same held-out steps as round 2, training data with the fixes listed in `BROWSER_SMALL_MODEL_SCOPE.md` (7,075 examples,
+2,400 steps, about 4 hours on the M3).
+
+| | 30 test tasks | 30 fresh tasks | Held-out steps |
+|---|---|---|---|
+| Claude | 29 | 25 | not measured |
+| Qwen3 4B | 27 | 22 | 68.3% |
+
+The real-task part of the gate is met for the first time (27 of 30 is 93% of Claude). The held-out part is not (68% against
+90%), so nothing was promoted or switched on. On fresh tasks the model reaches 88% of Claude.
+
+The held-out score counts only an exact match with the one action Claude happened to record. It missed 78 of 114 "done"
+steps, which cost nothing in the real tasks because a run ends when the right pages are reached. Changing the gate is the
+owner's decision; it has not been changed.
