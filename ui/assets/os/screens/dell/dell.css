@@ -1,0 +1,15 @@
+/* DELL: toolbar row over the page region. The native browser pane is placed exactly over .dl-stage. */
+[data-screen="DELL"] .dl { display: flex; flex-direction: column; gap: var(--tk-space-3); height: 100%; min-height: 0; }
+[data-screen="DELL"] .dl-bar { display: flex; align-items: center; gap: var(--tk-space-2); flex-wrap: wrap; }
+[data-screen="DELL"] .dl-dot { width: 8px; height: 8px; border-radius: 50%; margin-left: var(--tk-space-2); background: var(--tk-text-3); }
+[data-screen="DELL"] .dl-dot[data-state="good"] { background: var(--tk-good); }
+[data-screen="DELL"] .dl-dot[data-state="bad"] { background: var(--tk-critical); }
+[data-screen="DELL"] .dl-state { font-size: var(--tk-size-small); color: var(--tk-text-2); }
+[data-screen="DELL"] .dl-tools { display: flex; gap: var(--tk-space-2); margin-left: auto; }
+[data-screen="DELL"] .dl-stage { flex: 1; min-height: 360px; border: 1px solid var(--tk-separator); border-radius: var(--tk-radius-block); overflow: auto; }
+[data-screen="DELL"] .dl-note { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--tk-space-2); height: 100%; padding: var(--tk-space-4); text-align: center; }
+[data-screen="DELL"] .dl-note-t { font-size: var(--tk-size-section); color: var(--tk-text); }
+[data-screen="DELL"] .dl-note-d { font-size: var(--tk-size-small); color: var(--tk-text-2); overflow-wrap: anywhere; }
+[data-screen="DELL"] .dl-files { margin: var(--tk-space-3); }
+[data-screen="DELL"] .dl-row { display: flex; align-items: center; justify-content: space-between; gap: var(--tk-space-3); padding: var(--tk-space-2) 0; }
+[data-screen="DELL"] .dl-share { min-width: 0; }

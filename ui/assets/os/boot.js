@@ -418,7 +418,8 @@ function boot() {
      with another screen in front the page floated over that screen and covered its controls. Bring the
      BROWSER screen forward so the page sits in its own region next to the chat column. */
   host.onPaneState((state) => {
-    if (state && state.open && router.current() !== 'BROWSER') router.go('browser');
+    /* RESEARCH and DELL draw the same pane in their own region; sending them to BROWSER made them unreachable */
+    if (state && state.open && !['BROWSER', 'RESEARCH', 'DELL'].includes(router.current())) router.go('browser');
   });
 
   /* the durable copy of the prefs (text size, pinned projects) follows other windows */
