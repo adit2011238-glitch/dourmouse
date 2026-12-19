@@ -333,6 +333,8 @@ class Engine:
         updated = self.store.record_outcome(entry["id"], status == "ok", status, max_failures=MAX_FAILURES) or entry
         name = row["name"]
         if status == "ok":
+            # A good run means any earlier "switched off after N failures" card is stale.
+            self._settle(f"automation-off-{entry['id']}")
             self._tell(entry, row, "finished", f"{name} finished", detail=row["result"][:160])
         else:
             self._tell(entry, row, "heads_up", f"{name} failed", detail=row["result"][:160])

@@ -8,7 +8,7 @@ import pytest
 
 from dourmouse.app_driver import safety
 from dourmouse.app_driver.errors import AppDriverError
-from dourmouse.phone_driver import adb, driver, names, policy
+from dourmouse.phone_driver import adb, driver, names
 
 INSTALLED = ["com.android.chrome", "com.oneplus.camera", "com.oneplus.gallery", "com.google.android.apps.photos"]
 

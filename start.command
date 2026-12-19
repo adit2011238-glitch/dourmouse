@@ -83,7 +83,17 @@ fi
 # dourmouse.key_check) BEFORE anything is written to .env — an invalid,
 # revoked, or inference-restricted key is rejected at the prompt with a
 # clear reason instead of failing later with a 401/403 mid-chat.
-if ! grep -qE '^NVIDIA_API_KEY=.+' .env 2>/dev/null; then
+# The app also reads the per-user config (dourmouse.config.user_env_path) and works on
+# Gemini / Ollama / Claude CLI without any NVIDIA key. Only run first-run onboarding when
+# NO provider is configured anywhere (checked by name only; no value is ever printed).
+USER_ENV="${DOURMOUSE_CONFIG_DIR:-$HOME/Library/Application Support/Dourmouse}/.env"
+HAVE_PROVIDER=""
+for f in .env "$USER_ENV"; do
+  if [ -f "$f" ] && grep -qE '^(NVIDIA_API_KEY|GEMINI_API_KEY|OLLAMA_API_KEY|OLLAMA_API_KEY_2|DOURMOUSE_SETUP_DONE)=.+' "$f" 2>/dev/null; then
+    HAVE_PROVIDER=1
+  fi
+done
+if [ -z "$HAVE_PROVIDER" ] && ! grep -qE '^NVIDIA_API_KEY=.+' .env 2>/dev/null; then
   echo ""
   echo "  ── FIRST RUN: NVIDIA API KEY REQUIRED ──────────────────────"
   echo "  Get a key at https://build.nvidia.com (free tier available)."

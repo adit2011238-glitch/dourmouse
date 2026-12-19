@@ -845,6 +845,19 @@ async def _close_headless_browser() -> None:
         _log("engine", f"closing the previous headless Chrome failed: {type(exc).__name__}: {exc}")
 
 
+_SCHEMELESS_RE = re.compile(r"^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:[/?#]\S*)?$", re.IGNORECASE)
+
+
+def normalize_url(url: str) -> str:
+    """What a person means by "roxycinemas.com" or "www.x.com/a": an https address. Only a bare host name (with a dot)
+    is completed; ``file:``, ``javascript:``, ``chrome:`` and the like are left alone so they are still
+    refused. (Before 2026-12-16 a model that passed a bare host got REFUSED and gave up.)"""
+    url = (url or "").strip()
+    if "://" not in url and _SCHEMELESS_RE.match(url):
+        return "https://" + url
+    return url
+
+
 def _is_http_url(url: str) -> bool:
     try:
         parts = urllib.parse.urlparse(url)
@@ -2116,6 +2129,7 @@ def browser_open(arguments: dict[str, Any]) -> str:
     url = (arguments.get("url") or "").strip()
     if not url:
         return "ERROR: browser_open requires a url."
+    url = normalize_url(url)
     signed_in = bool(arguments.get("signed_in"))
     _select_engine(signed_in)
     if signed_in:

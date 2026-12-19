@@ -57,6 +57,8 @@ def run(args: list[str], *, serial: str | None = None, timeout: int = TIMEOUT, r
         return out  # dumpsys sometimes exits non-zero while still printing what was asked for
     if proc.returncode != 0:
         err = (proc.stderr or out).strip().splitlines()[-1:] or ["adb failed"]
+        if any(w in err[0] for w in ("no devices", "offline", "device not found", "not found")):
+            forget_device()
         if _retry > 1 and any(w in err[0] for w in ("no devices", "daemon", "offline", "closed", "adb failed", "device not found")):
             # another program on this Mac restarts adb with a different version every few seconds, which drops a call
             time.sleep(1.5)
@@ -102,18 +104,44 @@ def _devices_once(runner: Runner) -> list[dict[str, str]]:
     return found
 
 
+_DEVICE_TTL = 30.0
+_device_cache: tuple[str, float] | None = None
+
+
+def forget_device() -> None:
+    """Drop the remembered phone (after a failure that says the link may have changed)."""
+    global _device_cache
+    _device_cache = None
+
+
 def pick_device(runner: Runner = subprocess.run) -> str:
-    """The one ready phone, or a clear refusal."""
+    """The one ready phone, or a clear refusal. The answer is remembered for 30 seconds on the real adb, because
+    asking ``adb devices`` (and, when the link dropped, reconnecting) took 0.5 to 8 s on every call."""
+    global _device_cache
+    if runner is subprocess.run and _device_cache and time.monotonic() - _device_cache[1] < _DEVICE_TTL:
+        return _device_cache[0]
+    serial = _pick_device(runner)
+    if runner is subprocess.run:
+        _device_cache = (serial, time.monotonic())
+    return serial
+
+
+def _pick_device(runner: Runner) -> str:
     want = os.environ.get("DOURMOUSE_PHONE_SERIAL", "").strip()
     found = devices(runner)
     ready = [d for d in found if d["state"] == "device" and (not want or d["serial"] == want)]
     address = wireless.saved_address()
     if address and not ready and (not want or want == address):
-        run(["connect", address], runner=runner, lenient=True)
+        address = wireless.reconnect(runner) or address
         found = devices(runner)
         ready = [d for d in found if d["state"] == "device" and (not want or d["serial"] == want)]
     if len(ready) > 1 and any(d["serial"] == address for d in ready):
         ready = [d for d in ready if d["serial"] == address]  # the same phone, seen on the cable and the network
+    elif len(ready) > 1 and address and not want:
+        # the same phone can also be there on a cable and on an older network address
+        ids = {run(["shell", "getprop", "ro.serialno"], serial=d["serial"], runner=runner, lenient=True).strip() for d in ready}
+        if len(ids) == 1 and "" not in ids:
+            ready = ready[:1]
     if len(ready) == 1:
         if not _SERIAL_RE.match(ready[0]["serial"]):
             raise AppDriverError("failed", "the phone reported an unusable serial number")
@@ -126,7 +154,7 @@ def pick_device(runner: Runner = subprocess.run) -> str:
     if found:
         raise AppDriverError("unavailable", f"the phone is {found[0]['state']}, not ready")
     if address:
-        raise AppDriverError("unavailable", f"the phone did not answer at {address}: check Tailscale is on for both, or plug it in and run wireless setup again (a reboot turns it off).")
+        raise AppDriverError("unavailable", f"the phone did not answer at {address}: check Tailscale is on for both. After a phone restart, switch on Wireless debugging (same Wi-Fi), or plug it in and run wireless setup again.")
     raise AppDriverError("unavailable", "no phone is connected: plug it in and turn on USB debugging.")
 
 
@@ -152,6 +180,31 @@ def foreground_package(serial: str, runner: Runner = subprocess.run) -> str:
                 if m:
                     return m.group(1)
     return ""
+
+
+_STATE_CMD = ("dumpsys power | grep -m1 mWakefulness=; dumpsys window | grep -E "
+              "'mCurrentFocus|mFocusedApp|isKeyguardShowing|mShowingLockscreen|mDreamingLockscreen|isStatusBarKeyguard'")
+_KEYGUARD_RE = re.compile(r"(isKeyguardShowing|mShowingLockscreen|mDreamingLockscreen|isStatusBarKeyguard)=true")
+
+
+def parse_state(out: str) -> dict[str, Any]:
+    package = ""
+    for key in ("mCurrentFocus", "mFocusedApp"):
+        for line in out.splitlines():
+            if key in line:
+                m = re.search(r"\b([a-z][a-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/", line)
+                if m:
+                    package = m.group(1)
+                    break
+        if package:
+            break
+    keyguard = bool(_KEYGUARD_RE.search(out) or re.search(r"mCurrentFocus=.*(Keyguard|Bouncer)", out))
+    return {"awake": "mWakefulness=Awake" in out, "keyguard": keyguard, "package": package}
+
+
+def state(serial: str, runner: Runner = subprocess.run) -> dict[str, Any]:
+    """Screen on, lock screen showing and the app in front, from ONE adb call (three calls took about 0.5 s)."""
+    return parse_state(run(["shell", _STATE_CMD], serial=serial, runner=runner, lenient=True))
 
 
 def screen_size(serial: str, runner: Runner = subprocess.run) -> tuple[int, int]:
@@ -234,6 +287,16 @@ def launch(serial: str, package: str, runner: Runner = subprocess.run) -> None:
     # monkey exits non-zero on some phones even when the app starts, so the caller checks what is in front instead
     run(["shell", "monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1", ">/dev/null", "2>&1;", "true"],
         serial=serial, runner=runner)
+
+
+def view_url(serial: str, url: str, package: str, runner: Runner = subprocess.run) -> None:
+    """Open an https address in one app with a single intent."""
+    package = check_package(package)
+    if not url.startswith("https://") or any(c in url for c in " \n\r'\"`$\\;|&<>"):
+        raise AppDriverError("invalid", "only a plain https address can be opened")
+    extra = ["--es", "com.android.browser.application_id", "dourmouse"] if package == "com.android.chrome" else []
+    # the application id makes Chrome reuse the one tab Dourmouse opened instead of adding a tab per search
+    run(["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", shlex.quote(url), "-p", package, *extra], serial=serial, runner=runner)
 
 
 def third_party_packages(serial: str, runner: Runner = subprocess.run) -> list[str]:

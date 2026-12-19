@@ -448,6 +448,12 @@ def confirmation_details(details_id: str) -> dict[str, Any] | None:
 _AUTONOMOUS_MAX_TURNS = 24
 
 
+def _plain_failure(error: object) -> str:
+    from dourmouse.dispatch import plain_failure
+
+    return plain_failure(error)
+
+
 class _PendingConfirmation:
     __slots__ = ("confirm_id", "prompt_text", "_event", "_approved", "answered", "kind", "window_gone")
 
@@ -6382,8 +6388,9 @@ class _Handler(BaseHTTPRequestHandler):
             # sibling path a few lines below this one already gets this
             # right (`final_text = f"ERROR: {exc}"`, both events sent);
             # this makes the main dispatch path do the same.
-            sink({"type": "assistant_text", "text": f"ERROR: {error_msg}"})
-            sink({"type": "done", "final_text": f"ERROR: {error_msg}", "transcript": []})
+            _plain = _plain_failure(error_msg)
+            sink({"type": "assistant_text", "text": f"ERROR: {_plain}"})
+            sink({"type": "done", "final_text": f"ERROR: {_plain}", "transcript": []})
             # ChatSession.ask() appends the user's turn to self.messages as
             # its very first step, before any network call — an exception
             # this deep leaves it dangling with no reply, so the NEXT turn
@@ -6391,7 +6398,7 @@ class _Handler(BaseHTTPRequestHandler):
             # Keep history well-formed the same way the forced-synthesis
             # and Claude-streaming paths already do.
             try:
-                session.messages.append({"role": "assistant", "content": f"ERROR: {error_msg}"})
+                session.messages.append({"role": "assistant", "content": f"ERROR: {_plain}"})
             except Exception:  # noqa: BLE001 - history bookkeeping must never break the response
                 pass
         elif report is not None:
@@ -6545,6 +6552,19 @@ class _Handler(BaseHTTPRequestHandler):
             from dourmouse.usage_tracker import record_claude_usage
 
             record_claude_usage(usage)
+            try:
+                from dourmouse import model_trace
+
+                model_trace.record_call(
+                    route="claude_cli",
+                    model="claude",
+                    prompt_tokens=(usage.get("input_tokens") or 0) + (usage.get("cache_read_input_tokens") or 0)
+                    + (usage.get("cache_creation_input_tokens") or 0),
+                    output_tokens=usage.get("output_tokens"),
+                    cost_usd=usage.get("total_cost_usd", usage.get("cost_usd")),
+                )
+            except Exception:  # noqa: BLE001 - tracing must never break a turn
+                pass
             sink({"type": "usage", "backend": "claude", **usage})
 
         try:
@@ -6569,7 +6589,7 @@ class _Handler(BaseHTTPRequestHandler):
             )
         except Exception as exc:  # noqa: BLE001 -- surface the real failure, never fabricate
             sink({"type": "error", "message": str(exc)})
-            final_text = f"ERROR: {exc}"
+            final_text = f"ERROR: {_plain_failure(exc)}"
         else:
             sink({"type": "assistant_text", "text": final_text})
             sink({"type": "done", "final_text": final_text})

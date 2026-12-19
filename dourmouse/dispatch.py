@@ -845,6 +845,19 @@ def _call_with_retry(
             )
         except Exception:  # noqa: BLE001 - measurement must never break a call
             pass
+        try:
+            from dourmouse import model_trace
+
+            model_trace.record_call(
+                route="backend",
+                model=str(model),
+                prompt_tokens=real_usage.get("prompt_tokens"),
+                output_tokens=real_usage.get("completion_tokens"),
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                ok=ok,
+            )
+        except Exception:  # noqa: BLE001 - tracing must never break a call
+            pass
         # v13.6: real usage bar ("how much usage you have used on...
         # ollama api key") -- this is the one real choke point every
         # non-Claude-CLI backend call (Ollama/NVIDIA/OmniRoute) already
@@ -955,6 +968,23 @@ def _plain_reason(exc: BaseException) -> str:
     return "it did not answer"
 
 
+def plain_failure(error: object) -> str:
+    """One plain sentence for an error that ended a turn, so a chat (the iPhone tab included) never shows a raw
+    ``HTTP Error 402: Payment Required``. Anything not recognised keeps its own text."""
+    text = str(error).strip()
+    low = text.lower()
+    status = getattr(error, "code", None) or getattr(error, "status_code", None)
+    if status == 402 or "payment required" in low or "http error 402" in low:
+        return "The model service this ask used has no credit left, so it could not answer. Ask again in a moment, it will use another model."
+    if status in (401, 403) or "http error 401" in low or "http error 403" in low or "unauthorized" in low:
+        return "The model service rejected its key, so it could not answer. Ask again in a moment, it will use another model."
+    if status == 429 or "http error 429" in low or "too many requests" in low:
+        return "The model service is busy right now. Ask again in a few seconds."
+    if "timed out" in low or "timeout" in low:
+        return "The model took too long to answer. Ask again."
+    return text
+
+
 def _mark_backend_dead(client: Any, exc: BaseException, label: str | None = None) -> None:
     with _dead_lock:
         _dead_backends[label or _backend_label(client)] = (time.monotonic() + _BACKEND_COOLDOWN_S, _plain_reason(exc))
@@ -992,8 +1022,14 @@ _ALREADY_DONE_RE = re.compile(
     r"i('ve| have)\s+already|that('s| is)\s+already\s+(done|been))\b", re.IGNORECASE)
 
 
+#: First-person claims of an action or its result ("I searched", "the search worked"). With no tool run they cannot be true.
+_ACTION_RESULT_RE = re.compile(
+    r"\b(i('ve|\s+have)?\s+(just\s+)?(searched|opened|tapped|clicked|typed|scrolled|visited|found|checked|looked\s+up|ran|took|booked|sent)|"
+    r"(the\s+)?(search|page|link|tap|click|app)\s+(worked|loaded|opened|succeeded)|it\s+worked)\b", re.IGNORECASE)
+
+
 def _claims_already_done(text: str) -> bool:
-    return bool(_ALREADY_DONE_RE.search(text or ""))
+    return bool(_ALREADY_DONE_RE.search(text or "") or _ACTION_RESULT_RE.search(text or ""))
 
 
 #: The backend that answered the latest top-level model call on this thread (read by ChatSession for the ledger).
@@ -3499,6 +3535,9 @@ def _host_is_internal(host: str, port: int) -> bool:
 def _url_gate(spec_name: str, url: str, actor: str) -> tuple[str, str] | None:
     import urllib.parse as _up
 
+    from dourmouse.browser_agent import normalize_url
+
+    url = normalize_url(url)  # "roxycinemas.com" is what a person types: https (2026-12-16). Checks below still apply.
     try:
         parts = _up.urlsplit(url.strip())
         port = parts.port or (443 if parts.scheme == "https" else 80)
@@ -4036,7 +4075,10 @@ _agent_split_cache: dict[str, str] | None = None
 #: voice) — none of which were real. A live web page is exactly the
 #: "hallucinated answer is worse than a slow one" case this list exists
 #: for; browsing without ever actually looking is the whole failure mode.
-_HEAVY_WORKFLOW_AGENT_MARKERS = ("code_", "cn_", "research", "atlas_", "worldmonitor", "browser")
+#: "phone_driver" (2026-12-16): the observe-act loop on the owner's phone needs a model that follows many tool
+#: calls in a row and never ends a turn asking "want me to try that?"; the roster's default Ollama Cloud backend answered
+#: 402 (no credit) on a phone ask. A phone turn stays on Claude, with the usual fallback to Gemini if Claude fails.
+_HEAVY_WORKFLOW_AGENT_MARKERS = ("code_", "cn_", "research", "atlas_", "worldmonitor", "browser", "phone_driver")
 
 
 def _is_heavy_workflow_agent(agent_name: str | None) -> bool:
