@@ -1,0 +1,5 @@
+DerivedData/
+.build/
+.swiftpm/
+*.xcuserstate
+build/

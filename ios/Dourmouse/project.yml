@@ -1,0 +1,91 @@
+# Dourmouse for iPhone. Generate the Xcode project with:  xcodegen generate   (brew install xcodegen)
+# Open Dourmouse.xcodeproj, pick your Team on the Dourmouse target, Run. See docs/ios_native_app.md.
+name: Dourmouse
+options:
+  bundleIdPrefix: dev.dourmouse
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+
+packages:
+  DourmouseKit:
+    path: Packages/DourmouseKit
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Set your Team in Xcode (Signing & Capabilities). Left empty on purpose: no account details live in the repo.
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  Dourmouse:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: DourmouseKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.dourmouse.phone
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: App/Info.plist
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Dourmouse
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        ITSAppUsesNonExemptEncryption: false
+        NSFaceIDUsageDescription: Dourmouse asks for Face ID each time you open it, so nobody else can drive your Mac from this iPhone.
+        NSCameraUsageDescription: Dourmouse uses the camera when you ask it to look at something, and to scan the pairing code.
+        NSMicrophoneUsageDescription: Dourmouse listens while you talk to it.
+        NSSpeechRecognitionUsageDescription: Dourmouse turns what you say into text on this iPhone.
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.dourmouse.pair
+            CFBundleURLSchemes: [dourmouse]
+        # Plain http is needed only for the Mac's .ts.net name when tailscale serve (https) is not set up. An address
+        # given as an IP number, like 100.x.y.z, is not covered by App Transport Security at all. The app itself also
+        # refuses http to anything that is not a Tailscale address (ServerAddress.swift).
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+
+  DourmouseKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Packages/DourmouseKit/Tests/DourmouseKitTests
+    dependencies:
+      - package: DourmouseKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.dourmouse.phone.kittests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Dourmouse:
+    build:
+      targets:
+        Dourmouse: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - DourmouseKitTests
+    archive:
+      config: Release
