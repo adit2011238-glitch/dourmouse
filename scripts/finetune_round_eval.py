@@ -11,7 +11,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from dourmouse.finetune import collect_v2, evalgate, realtask, realtask_common as common
+from dourmouse.finetune import collect_v2, evalgate, realtask
+from dourmouse.finetune import realtask_common as common
 
 
 def main() -> int:

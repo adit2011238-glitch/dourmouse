@@ -187,7 +187,8 @@ def view(goal: str, screen: dict[str, Any], history: list[str]) -> str:
 def run_task(guard: ChatGuard, runner: Any, task: dict[str, Any], max_steps: int = 8) -> dict[str, Any]:
     from . import trace
 
-    t0, cost, history, why, steps, passed = time.time(), 0.0, [], "out of steps", 0, False
+    t0, cost, why, steps, passed = time.time(), 0.0, "out of steps", 0, False
+    history: list[str] = []
     used: set[str] = set()
     try:
         trace.new_task()

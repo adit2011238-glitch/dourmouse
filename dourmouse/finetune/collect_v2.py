@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-from . import apps, denylist, formatting as fmt, trace
+from . import apps, denylist, trace
+from . import formatting as fmt
 from . import realtask_common as common
 
 COLLECT_MODEL = "claude-haiku-5-5"
@@ -40,8 +41,7 @@ SYSTEM = ("You drive a web browser to finish the GOAL. Each turn reply with exac
 
 _PRIVATE = [(re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<EMAIL>"), (re.compile(r"(?<!\w)\+\d[\d ().-]{7,}\d"), "<PHONE>"),
             (re.compile(r"\b\d{3}[-. ]\d{3}[-. ]\d{4}\b"), "<PHONE>"), (re.compile(r"\b\d{12,}\b"), "<ID>")]
-_STOP = frozenset("the a an on in of to and or for find open page go site website article show me its it is what which who how "
-                  "wikipedia then both with about from that this".split())
+_STOP = frozenset(["the", "a", "an", "on", "in", "of", "to", "and", "or", "for", "find", "open", "page", "go", "site", "website", "article", "show", "me", "its", "it", "is", "what", "which", "who", "how", "wikipedia", "then", "both", "with", "about", "from", "that", "this"])
 
 
 def scrub(text: str) -> str:
@@ -122,10 +122,7 @@ _TEST_WORDS = re.compile(
 
 
 #: One real address for every page the test can accept, so a task's address *pattern* is checked too.
-_TEST_URLS = [f"https://en.wikipedia.org/wiki/{p}" for p in (
-    "Water Properties_of_water Mount_Everest K2 Canberra Hamlet William_Shakespeare Moon Lunar_distance 1896_Summer_Olympics "
-    "Olympic_Games Gold Speed_of_light Jupiter Solar_System Planet Tea History_of_tea Coffee Chess Rules_of_chess Europa_(moon) "
-    "Mars Venus Nile Amazon_River Violin Cello NASA Alan_Turing Ada_Lovelace Metre Foot_(unit)").split()] + [
+_TEST_URLS = [f"https://en.wikipedia.org/wiki/{p}" for p in ["Water", "Properties_of_water", "Mount_Everest", "K2", "Canberra", "Hamlet", "William_Shakespeare", "Moon", "Lunar_distance", "1896_Summer_Olympics", "Olympic_Games", "Gold", "Speed_of_light", "Jupiter", "Solar_System", "Planet", "Tea", "History_of_tea", "Coffee", "Chess", "Rules_of_chess", "Europa_(moon)", "Mars", "Venus", "Nile", "Amazon_River", "Violin", "Cello", "NASA", "Alan_Turing", "Ada_Lovelace", "Metre", "Foot_(unit)"]] + [
     "https://www.python.org/downloads/", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map",
     "https://docs.python.org/3/tutorial/datastructures.html", "https://www.iana.org/help/example-domains", "https://example.com/",
     "https://www.gutenberg.org/ebooks/1342", "https://news.ycombinator.com/newest", "https://www.w3.org/WAI/",
@@ -211,7 +208,7 @@ def make_tasks(out: Path, batches: int, n: int, model: str, themes: list[str] = 
             total += cost
             for it in items:
                 try:
-                    spec = {"goal": str(it["goal"])[:200], "pages": [(str(a), str(b)) for a, b in it["pages"]][:3],
+                    spec: dict[str, Any] = {"goal": str(it["goal"])[:200], "pages": [(str(a), str(b)) for a, b in it["pages"]][:3],
                             "start": str(it.get("start") or "")}
                     for a, b in spec["pages"]:
                         re.compile(a), re.compile(b)

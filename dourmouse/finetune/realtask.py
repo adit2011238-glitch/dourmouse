@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import collect_v2, denylist, formatting as fmt, trace
+from . import collect_v2, denylist, trace
+from . import formatting as fmt
 from . import realtask_common as common
 
 W = "https://en.wikipedia.org/wiki/"
@@ -137,7 +138,7 @@ def view_for(runner: str, goal: str, summary: str, history: list[str], local_vie
     """Claude reads the page as it is. The local model reads what it was trained on: page labels masked."""
     if runner == "claude":
         return f"GOAL {goal}\n" + "".join(f"DID {h}\n" for h in history[-4:]) + "PAGE\n" + (summary[:6000] or "(no page open)")
-    obs = trace.browser_observation(summary) if summary else {"app": "", "tag": "other", "elements": []}
+    obs: dict[str, Any] = trace.browser_observation(summary) if summary else {"app": "", "tag": "other", "elements": []}
     if local_view == "raw" and summary:
         hits = (trace._ELEMENT_LINE.match(s.strip()) for s in summary.splitlines())
         obs["elements"] = [{"ref": m.group(1) or "", "role": m.group(2)[:24], "label": m.group(4)[:80]} for m in hits if m][:40]
@@ -145,7 +146,9 @@ def view_for(runner: str, goal: str, summary: str, history: list[str], local_vie
 
 
 def run_task(browser: Any, runner: Any, task: dict[str, Any], max_steps: int = MAX_STEPS, local_view: str = "masked") -> dict[str, Any]:
-    t0, cost, history, seen, why, steps = time.time(), 0.0, [], [], "out of steps", 0
+    t0, cost, why, steps = time.time(), 0.0, "out of steps", 0
+    history: list[str] = []
+    seen: list[tuple[str, str]] = []
     passed = False
     try:
         browser.reset()

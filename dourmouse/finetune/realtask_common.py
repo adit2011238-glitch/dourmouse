@@ -38,7 +38,7 @@ class Claude:
     def ask(self, prompt: str) -> tuple[str, float]:
         cmd = ["claude", "-p", "--output-format", "json", "--model", self.model, "--setting-sources", "", "--tools", "",
                "--strict-mcp-config", "--system-prompt", self.system]
-        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=120, cwd=tempfile.gettempdir())
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=tempfile.gettempdir())
         data = json.loads(r.stdout)
         last = data[-1] if isinstance(data, list) else data
         if last.get("is_error"):
@@ -52,7 +52,7 @@ class Local:
     def __init__(self, adapter: Path, system: str, model: str = BASE_MODEL, python: str | None = None) -> None:
         py = python or os.environ.get("DOURMOUSE_TRAIN_PYTHON") or str(Path.home() / ".dourmouse-train/bin/python")
         self.system = system
-        self.proc = subprocess.Popen([py, "-c", _WORKER, model, str(adapter)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.proc = subprocess.Popen([py, "-c", _WORKER, model, str(adapter)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
 
     def ask(self, prompt: str) -> tuple[str, float]:
         assert self.proc.stdin and self.proc.stdout

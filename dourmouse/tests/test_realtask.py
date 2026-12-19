@@ -5,7 +5,8 @@ import json
 
 import pytest
 
-from dourmouse.finetune import evalgate, realtask, realtask_common, realtask_phone as rp
+from dourmouse.finetune import evalgate, realtask, realtask_common
+from dourmouse.finetune import realtask_phone as rp
 
 
 class FakePhone:
