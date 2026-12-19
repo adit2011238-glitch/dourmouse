@@ -1,0 +1,51 @@
+# Real-task test for the local models
+
+## Browser (built, baseline run 2026-12-18)
+30 unscripted public-web tasks (10 find a fact, 10 open a section, 10 open two pages to compare) in a headless logged-out Chrome. Pass means the pages the model visited match the task's addresses and words.
+
+    python -m dourmouse.finetune.realtask --out DIR --adapter ADAPTER_DIR
+
+- Claude (claude-sonnet-5-5) baseline: **29/30 (97%)**, 42 steps, 238 s, $0.23. The one failure was a reply that was not a tool call.
+- The local model therefore needs **at least 27/30** (90% of Claude), as well as 90% on the scripted held-out steps. `gate --real DIR/results.json` enforces both.
+- No trained adapter exists yet, so the local model has not been run.
+- Expect it to fail at first: it was trained on masked page labels with a named TARGET per step, and these tasks give only a goal. `--local-view raw` shows how much masking costs.
+- The Claude baseline sees only a goal and the page, one JSON tool call per turn, the same hands as the local model.
+
+## OnePlus Instagram (built and unit-tested, NOT run on the phone)
+
+    python -m dourmouse.finetune.realtask_phone --out DIR --adapter ADAPTER_DIR [--allow-send]
+
+Locked in code to Instagram and the one chat with Ayse Ertam: other chats and apps refused, every message must end with ` -ai`, Enter never used, sending off without `--allow-send`, no posting or deleting. Run only when nothing else is driving the phone. 4 tasks (3 without sending); the phone model does not exist yet.
+
+## First trained adapter (2026-12-18): failed
+Adapter `adapter-20261218-1720` (600 iterations, 69 minutes, validation loss 0.054).
+
+- Real tasks: **0/30** (Claude 29/30). Scripted held-out: **0.675** (gate 0.90); search tag 0.38 (floor 0.70). Gate failed. Nothing promoted.
+- The harness is not the cause: on training-shaped prompts the adapter answers in the right format and often exactly.
+- Cause: the training prompts are not the real ones. They carry a masked goal label plus a TARGET line, masked page labels, and typed text as `<TEXT n>`. A plain-language goal is new to it (it invents element names and arguments), and it could not type real words even when right.
+- Next version needs plain-language goals, unmasked public page labels, the real made-up query text and real page choices (recorded from Claude doing public tasks), not scripted ones. More iterations on this data will not help.
+
+## Round two: plain-language data (19 December 2026)
+
+Data: `collect_v2` had Claude (the small model) write public tasks and drive the headless logged-out Chrome on them,
+keeping only runs that reached the right pages. 3,776 successful tasks, about $2.65. The 30 test tasks and their
+pages were kept out. The model reads a shorter view (`--local-view v2`).
+
+| Run | Training | 30 test tasks | 30 fresh tasks | Held-out steps |
+|---|---|---|---|---|
+| Claude | none | 29 | 25 | not measured (see below) |
+| Round 1 | 1,101 tasks, 1,500 steps | 10 | 15 | 68.5% |
+| Round 2 | 3,776 tasks, 6,000 steps | 19 | 21 | 69.0% |
+| Round 3 | round 2 plus 3,000 steps, more "done" rows | 12 | 13 | 72.1% |
+
+The gate needs 27 of the 30 and 90% of held-out steps. No round passed, so nothing was promoted or switched on.
+
+- Round 2 is the best adapter (`finetune/browser/adapter-v2r2`).
+- Main faults: it reopens the same page until it runs out of steps, or guesses an address it cannot know (book
+  numbers). Adding many more "done" examples in round 3 made it stop too early instead.
+- The 30 test tasks guided which data was added after round 1, so the fresh set is the fairer number. It was written
+  by Claude and its pages were never trained on.
+- Claude's held-out score for rounds 2 and 3 is missing: the Claude command line could not sign in, so those answers
+  came back empty. The held-out gate fails on the model's own score regardless.
+- Ideas not tried: have the harness refuse an identical repeated step; hand over to Claude when the local model
+  loops; teach site search in place of guessed addresses; correct the model's own failed runs with Claude.

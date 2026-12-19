@@ -76,7 +76,7 @@ def to_example(step: dict[str, Any], history: list[str]) -> dict[str, Any] | Non
     call = fmt.action_to_call(step.get("src", "phone"), step["action"])
     if call is None:
         return None
-    prompt = fmt.render_prompt(step.get("obs") or {}, step.get("goal", ""), history, step.get("src", "phone"))
+    prompt = fmt.render_prompt(step.get("obs") or {}, step.get("goal", ""), history, step.get("src", "phone"), step.get("target", ""))
     return {"messages": [{"role": "system", "content": fmt.SYSTEM}, {"role": "user", "content": prompt},
                          {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": call}]}]}
 
@@ -84,7 +84,7 @@ def to_example(step: dict[str, Any], history: list[str]) -> dict[str, Any] | Non
 def build(steps: list[dict[str, Any]], out_dir: Path) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    dropped = Counter()
+    dropped: Counter[str] = Counter()
     seen_records: set[str] = set()
     unique: list[dict[str, Any]] = []
     for s in steps:  # the same record twice (a file read twice, a rotation overlap) is one step

@@ -25,7 +25,7 @@ MIN_TRAIN_EXAMPLES = 30
 def free_memory_gb() -> float | None:
     """Free plus inactive plus speculative pages on macOS (what a new process can get), or None if unknown."""
     try:
-        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True, encoding="utf-8", timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     size = re.search(r"page size of (\d+) bytes", out)
