@@ -300,11 +300,17 @@ def run(out: Path, worker: int, of: int, max_usd: float, model: str) -> None:
 # ── the dataset ──────────────────────────────────────────────────────────────
 
 
+#: Addresses that end in an arbitrary catalogue number cannot be worked out from a task, so a small model that sees them
+#: learns to invent numbers. Claude knows them; training leaves those opens out.
+_UNGUESSABLE = re.compile(r"/ebooks/\d+/?$|/abs/\d{4}\.\d+|/\d{6,}/?$")
+
+
 def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
     trajs = [json.loads(x) for p in sorted(out.glob("traj_w*.jsonl")) for x in p.read_text().splitlines()]
     splits: dict[str, list[str]] = {"train": [], "valid": [], "test": []}
     meta: list[str] = []
     seen: set[str] = set()
+    fixes = {"unguessable_opens_dropped": 0, "click_type_rows_6x": 0, "later_opens_3x": 0, "duplicates_dropped": 0}
     fresh = out / "fresh_tasks.json"  # a second, unseen test set: its pages never become training data
     held = [re.compile(p, re.I) for t in json.loads(fresh.read_text()) for p, _ in t["pages"]] if fresh.exists() else []
     for t in trajs:
@@ -321,6 +327,7 @@ def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
             call = row["call"]
             sig = hashlib.sha256((row["prompt"] + json.dumps(call)).encode()).hexdigest()
             if sig in seen:
+                fixes["duplicates_dropped"] += 1
                 continue
             seen.add(sig)
             example = {"messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": row["prompt"]},
@@ -328,7 +335,14 @@ def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
                                         "name": call["name"], "arguments": call.get("arguments") or {}}}]}]}
             # second steps, clicks and typing are rare next to first opens, so training sees them three times
             later = part == "train" and call["name"] != "done" and (call["name"] != "browser_open" or "\nDID " in row["prompt"])
-            splits[part] += [json.dumps(example, ensure_ascii=False)] * (3 if later else 1)
+            if part == "train" and call["name"] == "browser_open" and _UNGUESSABLE.search(str((call.get("arguments") or {}).get("url", ""))):
+                fixes["unguessable_opens_dropped"] += 1
+                continue
+            times = 1
+            if later:
+                times = 3 if call["name"] == "browser_open" else 6
+                fixes["later_opens_3x" if times == 3 else "click_type_rows_6x"] += 1
+            splits[part] += [json.dumps(example, ensure_ascii=False)] * times
             if part == "test":
                 host = re.sub(r"^https?://([^/]+).*", r"\1", row.get("page") or "")
                 meta.append(json.dumps({"id": f"{h % 10 ** 10}-{n}", "tag": apps.web_tag(host), "src": "browser", "task": key,
@@ -340,7 +354,7 @@ def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
     (data / "test_meta.jsonl").write_text("".join(m + "\n" for m in meta), encoding="utf-8")
     manifest = {"counts": {k: len(v) for k, v in splits.items()}, "tasks": sum(1 for t in trajs if t["ok"]), "tried": len(trajs),
                 "sha256": hashlib.sha256("".join(splits["train"]).encode()).hexdigest(),
-                "cost_usd": round(sum(t.get("cost", 0) for t in trajs), 4)}
+                "cost_usd": round(sum(t.get("cost", 0) for t in trajs), 4), "fixes": fixes}
     (data / "manifest.json").write_text(json.dumps(manifest, indent=2))
     return manifest
 

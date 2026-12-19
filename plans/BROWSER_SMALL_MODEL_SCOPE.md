@@ -77,3 +77,46 @@ The hand-over carries the goal and the steps so far, never the other way. Escala
 4. Adit's yes on H-PRIV-5 for a local model, and on installing mlx-lm.
 5. Night training run; gate on held-out plus real steps; promotion only on pass.
 6. Wire the "local first for browser steps" value on the toggle and the escalation rule; ship behind the off default.
+
+## Learn-by-doing loop
+
+Asked for on 19 December 2026: can the model learn by being given tasks in a browser, and change its own weights as it
+goes? The first yes, the second no. It learns in nightly batches, not live.
+
+### The nightly cycle
+
+1. Run the current adapter in the hidden, logged-out browser on new plain-language public tasks.
+2. Keep the successes. Success is decided by an answer check on the pages visited, never by the model saying "done".
+3. Claude redoes or corrects the failures, using the cheapest model, with a spend cap.
+4. Train a small adapter on that batch plus a replay sample of older data, so old skills are not lost.
+5. Test on the fixed 30 real tasks, the 30 fresh tasks and the held-out steps (90% gate).
+6. Promote only if it passes the gate and beats the current adapter. The previous adapter stays on disk, so rolling
+   back is one click.
+
+### Why no live weight edits
+
+- Drift: a few odd pages can move the weights, and nothing tests the model between steps.
+- Forgetting: training on only the latest tasks erases older ones.
+- Poisoning: web pages are untrusted. A page with injected instructions could teach the model to follow them.
+
+Only public pages are used, personal data is masked, the deny list applies, and the STOP file halts the cycle.
+
+### What to expect from it
+
+Correcting the model's own mistakes is usually worth more per example than more of the same data, because it trains on
+the states the model really gets into. How much it helps here is not known until a cycle has run. It needs a working
+Claude sign-in for step 3.
+
+### Data fixes for the next training run
+
+| Fix | Count |
+|---|---|
+| Extra "done" examples from round 3 removed (share back to 12%) | 278 "done" rows in training |
+| Clicks and typing seen six times | 305 steps |
+| Second and later page opens seen three times | 732 steps |
+| Opens of addresses ending in a catalogue number dropped (cannot be worked out from a task) | 131 steps |
+| Exact duplicates dropped | 1 |
+
+Training examples: 7,075 (round 2: 6,297). The held-out steps are the same 927 as round 2, so scores compare.
+Not done yet: taking addresses from page links (the recorded page view has no link addresses, so this needs new
+collection) and balancing by task type.

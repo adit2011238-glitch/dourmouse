@@ -19,12 +19,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     for name in ("data", "adapter", "out", "baseline"):
         ap.add_argument(f"--{name}", required=True, type=Path)
+    ap.add_argument("--base-model", default=common.BASE_MODEL)
+    ap.add_argument("--no-claude-heldout", action="store_true", help="Claude unavailable: no cloud baseline, the gate fails closed")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     rows = [json.loads(x) for x in (a.data / "test.jsonl").read_text(encoding="utf-8").splitlines()]
     meta = evalgate.load_meta(a.data)
 
-    local = common.Local(a.adapter, collect_v2.SYSTEM)
+    local = common.Local(a.adapter, collect_v2.SYSTEM, a.base_model)
     with (a.out / "local_preds.jsonl").open("w") as fh:
         for m, r in zip(meta, rows):
             fh.write(json.dumps({"id": m["id"], "text": local.ask(r["messages"][1]["content"])[0]}) + "\n")
@@ -45,14 +47,15 @@ def main() -> int:
         return cache[key][0], cache[key][1]
 
     with ThreadPoolExecutor(6) as pool:
-        answers = list(pool.map(one, rows))
+        answers = [] if a.no_claude_heldout else list(pool.map(one, rows))
     cache_path.write_text(json.dumps(cache))
+    cloud_preds = None if a.no_claude_heldout else a.out / "claude_preds.jsonl"
     with (a.out / "claude_preds.jsonl").open("w") as fh:
         for m, (text, _) in zip(meta, answers):
             fh.write(json.dumps({"id": m["id"], "text": text}) + "\n")
 
-    realtask.main(["--out", str(a.out), "--adapter", str(a.adapter), "--skip-claude", "--local-view", "v2", "--baseline", str(a.baseline)])
-    verdict = evalgate.run_gate(a.data, a.out / "local_preds.jsonl", cloud_preds=a.out / "claude_preds.jsonl", adapter=str(a.adapter),
+    realtask.main(["--out", str(a.out), "--adapter", str(a.adapter), "--base-model", a.base_model, "--skip-claude", "--local-view", "v2", "--baseline", str(a.baseline)])
+    verdict = evalgate.run_gate(a.data, a.out / "local_preds.jsonl", cloud_preds=cloud_preds, adapter=str(a.adapter),
                                 real_results=a.out / "results.json", out=a.out / "promotion.json", promote=False)
     by_tool: dict[str, list[int]] = {}
     preds = evalgate.load_preds(a.out / "local_preds.jsonl")
@@ -66,7 +69,7 @@ def main() -> int:
         if not ok:
             wrong.append({"goal": m["task"], "want": m["key"], "got": preds[m["id"]][:200]})
     (a.out / "wrong.json").write_text(json.dumps(wrong, indent=1))
-    print("heldout", round(verdict["model_score"], 3), "claude", round(verdict["cloud_score"], 3), "n", verdict["n"], "by tool", by_tool,
+    print("heldout", round(verdict["model_score"], 3), "claude", "not measured" if verdict["cloud_score"] is None else round(verdict["cloud_score"], 3), "n", verdict["n"], "by tool", by_tool,
           "claude heldout usd", round(sum(c for _, c in answers), 3))
     print("gate passed:", verdict["passed"], verdict["reasons"])
     return 0
