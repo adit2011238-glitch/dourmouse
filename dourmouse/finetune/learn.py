@@ -26,7 +26,7 @@ CLAUDE_TURNS = 4
 
 
 def _turn(browser: Any, runner: Any, goal: str, history: list[str]) -> tuple[str, dict[str, Any] | None, float]:
-    summary = "" if browser.state()[0] == "about:blank" else browser.b.browser_snapshot({"max_elements": 250})
+    summary = "" if browser.state()[0] == "about:blank" else browser.b.browser_snapshot({"max_elements": 1500, "links": True})
     prompt, idmap = c.view(goal, summary, history)
     text, cost = runner.ask(prompt)
     call = fmt.parse_call(text)

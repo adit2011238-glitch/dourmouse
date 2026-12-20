@@ -21,7 +21,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import unquote, urljoin, urlsplit
 
 from . import apps, denylist, trace
 from . import formatting as fmt
@@ -35,7 +35,8 @@ SYSTEM = ("You drive a web browser to finish the GOAL. Each turn reply with exac
           '{"name": "...", "arguments": {...}}. Tools: browser_open {"url"}, browser_click {"target"}, '
           'browser_fill {"target", "value"}, browser_press {"key"}, done {}. If you know the public address of the page you '
           "need, open it directly with browser_open, using the usual canonical address. Use element ids from the page for "
-          "clicks and typing. Never sign in, buy, send or submit anything.")
+          "clicks and typing. A link on the page shows the address it goes to: when one leads where you need, use that "
+          "address instead of guessing one. Never sign in, buy, send or submit anything.")
 
 # ── what the model reads ─────────────────────────────────────────────────────
 
@@ -54,10 +55,31 @@ def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 2 and w not in _STOP}
 
 
+def _link(href: str, page: str) -> str:
+    """Where a link goes, short: a path on the same site, the whole address elsewhere. Long ones are left out."""
+    to, here = urlsplit(href), urlsplit(page)
+    if to.netloc == here.netloc:
+        href = (to.path or "/") + (f"?{to.query}" if to.query else "") + (f"#{to.fragment}" if to.fragment else "")
+        if to.path == here.path and to.query == here.query and to.fragment:
+            href = f"#{to.fragment}"
+    href = scrub(href)
+    return href if len(href) <= 90 else ""
+
+
+def _chrome(href: str, page: str) -> int:
+    """1 for links that lead nowhere new (this page, its footnotes, wiki file and talk pages): they are listed last."""
+    if not href:
+        return 0
+    to, here = urlsplit(href), urlsplit(page)
+    same = to.netloc == here.netloc and to.path == here.path and to.query == here.query
+    return int(same or bool(re.search(r"/wiki/[A-Za-z_]+:|action=", href)))
+
+
 def view(goal: str, summary: str, history: list[str]) -> tuple[str, dict[str, str]]:
     """The prompt for one turn and the map from the short element ids in it back to the browser's ids."""
     url = title = text = ""
     elements: list[tuple[str, str, str]] = []
+    links: dict[str, str] = {}
     lines = summary.splitlines()
     for i, raw in enumerate(lines):
         s = raw.strip()
@@ -71,13 +93,25 @@ def view(goal: str, summary: str, history: list[str]) -> tuple[str, dict[str, st
             hit = trace._ELEMENT_LINE.match(s)
             if hit and hit.group(1) and hit.group(4).strip():
                 elements.append((hit.group(1), hit.group(2)[:12], hit.group(4).strip()[:60]))
+                arrow = re.search(r" -> (https?://\S+)$", s)
+                if arrow:
+                    links[hit.group(1)] = arrow.group(1)
     out = [f"GOAL {goal}"] + [f"DID {h}" for h in history[-3:]]
+    listed: set[tuple[str, str]] = set()  # the same link twice says nothing new and would push a different one out
+    unique = []
+    for e in elements:
+        key = (e[2], links.get(e[0], ""))
+        if not (key[1] and key in listed):
+            unique.append(e)
+        listed.add(key)
+    elements = unique
     idmap: dict[str, str] = {}
     if not url or url == "about:blank":
         out.append("PAGE (none open)")
         return "\n".join(out), idmap
     want = _words(goal)
-    ranked = sorted(range(len(elements)), key=lambda i: (-len(want & _words(elements[i][2])),
+    ranked = sorted(range(len(elements)), key=lambda i: (-len(want & _words(elements[i][2] + " " + unquote(urlsplit(links.get(elements[i][0], "")).path))),
+                                                        _chrome(links.get(elements[i][0], ""), url),
                                                         0 if re.search(r"input|search|textbox|combobox", elements[i][1]) else 1, i))
     out += [f"PAGE {scrub(url)[:200]}", f"TITLE {scrub(title)[:120]}"]
     if text:
@@ -86,7 +120,9 @@ def view(goal: str, summary: str, history: list[str]) -> tuple[str, dict[str, st
     for n, i in enumerate(sorted(ranked[:MAX_SHOWN]), 1):
         ref, role, name = elements[i]
         idmap[f"e{n}"] = ref
-        out.append(f"  e{n} {role} {scrub(name)!r}")
+        to = _link(links[ref], url) if ref in links else ""
+        out.append(f"  e{n} {role} {scrub(name)!r}" + (f" {to}" if to else ""))
+    idmap["_page"] = url  # a path copied from a link is opened against this page
     return "\n".join(out), idmap
 
 
@@ -95,6 +131,9 @@ def real_call(call: dict[str, Any], idmap: dict[str, str]) -> dict[str, Any]:
     args = dict(call.get("arguments") or {})
     if "target" in args:
         args["target"] = idmap.get(str(args["target"]).strip(), str(args["target"]))
+    url = str(args.get("url") or "")
+    if url.startswith(("/", "#")) and idmap.get("_page"):
+        args["url"] = urljoin(idmap["_page"], url)
     return {"name": call["name"], "arguments": args}
 
 
@@ -244,7 +283,7 @@ def one_run(browser: Any, claude: Any, spec: dict[str, Any]) -> tuple[list[dict[
         if f"{spec['start']}" not in goal:
             goal = f"{goal} (start at {spec['start']})"
     for _ in range(MAX_STEPS):
-        summary = "" if browser.state()[0] == "about:blank" else browser.b.browser_snapshot({"max_elements": 250})
+        summary = "" if browser.state()[0] == "about:blank" else browser.b.browser_snapshot({"max_elements": 1500, "links": True})
         prompt, idmap = view(goal, summary, history)
         text, c = claude.ask(prompt)
         cost += c
@@ -264,7 +303,7 @@ def one_run(browser: Any, claude: Any, spec: dict[str, Any]) -> tuple[list[dict[
             rows.append({"goal": goal, "prompt": prompt, "call": call, "page": url})
         seen.append((url, body))
         if satisfied(spec, seen):
-            final, _ = view(goal, browser.b.browser_snapshot({"max_elements": 250}), history)
+            final, _ = view(goal, browser.b.browser_snapshot({"max_elements": 1500, "links": True}), history)
             rows.append({"goal": goal, "prompt": final, "call": {"name": "done", "arguments": {}}, "page": url, "final": True})
             return rows, True, cost
     return rows, False, cost
@@ -335,7 +374,8 @@ def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
                                         "name": call["name"], "arguments": call.get("arguments") or {}}}]}]}
             # second steps, clicks and typing are rare next to first opens, so training sees them three times
             later = part == "train" and call["name"] != "done" and (call["name"] != "browser_open" or "\nDID " in row["prompt"])
-            if part == "train" and call["name"] == "browser_open" and _UNGUESSABLE.search(str((call.get("arguments") or {}).get("url", ""))):
+            if part == "train" and call["name"] == "browser_open" and _UNGUESSABLE.search(str((call.get("arguments") or {}).get("url", ""))) \
+                    and urlsplit(str(call["arguments"]["url"])).path not in row["prompt"]:
                 fixes["unguessable_opens_dropped"] += 1
                 continue
             times = 1

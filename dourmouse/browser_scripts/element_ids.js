@@ -127,7 +127,7 @@
     state.gen += 1;
     state.href = location.href;
     if (typeof p.start === "number" && p.start > state.nextId) state.nextId = p.start;
-    const max = Math.max(1, Math.min(300, p.max || 60));
+    const max = Math.max(1, Math.min(p.links ? 1500 : 300, p.max || 60));
     const all = [];
     collect(document, all);
     const items = [];
@@ -172,6 +172,7 @@
       const item = { id: idFor(el, fresh), t: tag, type, name: d.name, val: val.slice(0, 40), flags };
       const role = el.getAttribute("role");
       if (role) item.role = role;
+      if (p.links && tag === "a" && /^https?:/.test(el.href)) item.href = el.href.slice(0, 300);
       if (tag === "select") item.options = Array.from(el.options).slice(0, 12).map((o) => textOf(o).slice(0, 30));
       items.push(item);
     }

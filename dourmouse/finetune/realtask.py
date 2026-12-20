@@ -160,7 +160,7 @@ def run_task(browser: Any, runner: Any, task: dict[str, Any], max_steps: int = M
             v2 = local_view == "v2" and runner.name == "local"
             if v2:
                 empty = browser.state()[0] == "about:blank"
-                prompt, idmap = collect_v2.view(task["goal"], "" if empty else browser.b.browser_snapshot({"max_elements": 250}), history)
+                prompt, idmap = collect_v2.view(task["goal"], "" if empty else browser.b.browser_snapshot({"max_elements": 1500, "links": True}), history)
             else:
                 prompt = view_for(runner.name, task["goal"], browser.snapshot(), history, local_view)
             text, c = runner.ask(prompt)

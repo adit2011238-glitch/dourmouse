@@ -1106,9 +1106,9 @@ async def _world_call(page: Any, op: str, params: dict[str, Any], *, fresh_ok: b
     raise RuntimeError("ELEMENT IDS UNAVAILABLE: the page kept replacing its document.")  # pragma: no cover
 
 
-async def _element_snapshot(page: Any, max_elems: int) -> dict[str, Any]:
+async def _element_snapshot(page: Any, max_elems: int, links: bool = False) -> dict[str, Any]:
     global _NEXT_ID
-    data = await _world_call(page, "snapshot", {"start": _NEXT_ID, "max": max_elems}, fresh_ok=True)
+    data = await _world_call(page, "snapshot", {"start": _NEXT_ID, "max": max_elems, "links": links}, fresh_ok=True)
     _NEXT_ID = max(_NEXT_ID, int(data["nextId"]))
     for issued in data.get("fresh") or []:
         _ID_OWNER[int(issued)] = page
@@ -1353,7 +1353,7 @@ async def _extract_by_id(page: Any, num: int) -> str:
     return str(res.get("text", ""))
 
 
-async def _page_summary(page: Any, max_elems: int = 60) -> str:
+async def _page_summary(page: Any, max_elems: int = 60, links: bool = False) -> str:
     """Readable state of the current page: URL, title, tab, interactive elements with ids."""
     if _is_own_server_url(getattr(page, "url", "") or ""):
         return _OWN_SERVER_REFUSAL  # SEC2-5: never read the app itself back to the model
@@ -1369,7 +1369,7 @@ async def _page_summary(page: Any, max_elems: int = 60) -> str:
             "(the tab the owner is viewing)"
         )
     try:
-        snap = await _element_snapshot(page, max(1, min(int(max_elems), 300)))
+        snap = await _element_snapshot(page, max(1, min(int(max_elems), 1500 if links else 300)), links)
     except Exception as exc:  # noqa: BLE001 - say so; the label, text and css targets still work
         lines.append(f"ELEMENTS: unavailable ({type(exc).__name__}: {str(exc)[:160]}). Use label, text or css: targets.")
         snap = None
@@ -1384,7 +1384,8 @@ async def _page_summary(page: Any, max_elems: int = 60) -> str:
                 v = f"  value={e['val']!r}" if e.get("val") else ""
                 fl = f"  ({', '.join(e['flags'])})" if e.get("flags") else ""
                 opts = f"  options={e['options']!r}" if e.get("options") else ""
-                lines.append(f"- {ident}[{kind}] {e['name']!r}{v}{fl}{opts}")
+                to = f" -> {''.join(e['href'].split())}" if e.get("href") else ""
+                lines.append(f"- {ident}[{kind}] {e['name']!r}{v}{fl}{opts}{to}")
             more = int(snap.get("total", 0)) - len(items)
             if more > 0:
                 lines.append(f"... {more} more elements not shown (raise max_elements).")
@@ -2242,7 +2243,7 @@ def browser_snapshot(arguments: dict[str, Any]) -> str:
 
     async def _snap():
         page = await _ensure_browser()
-        return await _page_summary(page, max_elems)
+        return await _page_summary(page, max_elems, bool(arguments.get("links")))
 
     _log("snapshot", "page state read")
     summary = _call(_snap)
