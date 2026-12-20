@@ -145,9 +145,11 @@ def view_for(runner: str, goal: str, summary: str, history: list[str], local_vie
     return fmt.render_prompt(obs, goal, history, "browser")
 
 
-def run_task(browser: Any, runner: Any, task: dict[str, Any], max_steps: int = MAX_STEPS, local_view: str = "masked") -> dict[str, Any]:
+def run_task(browser: Any, runner: Any, task: dict[str, Any], max_steps: int = MAX_STEPS, local_view: str = "masked",
+             no_repeat: bool = False) -> dict[str, Any]:
     t0, cost, why, steps = time.time(), 0.0, "out of steps", 0
     history: list[str] = []
+    tried: set[str] = set()
     seen: list[tuple[str, str]] = []
     passed = False
     try:
@@ -171,6 +173,12 @@ def run_task(browser: Any, runner: Any, task: dict[str, Any], max_steps: int = M
                 why = "stopped before the pages matched"
                 break
             steps += 1
+            if no_repeat and runner.name == "local":
+                key = json.dumps(collect_v2.real_call(call, idmap) if v2 else call, sort_keys=True)
+                if key in tried:  # refused, not run again: the model is told so and picks something else
+                    history.append(collect_v2.history_line(call, "FAILED") if v2 else f"{call['name']} -> FAILED: already tried")
+                    continue
+                tried.add(key)
             try:
                 out = browser.act(collect_v2.real_call(call, idmap) if v2 else call)
             except Exception as exc:  # noqa: BLE001 - a failed act is the model's result, shown to it next turn
@@ -198,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base-model", default=common.BASE_MODEL)
     ap.add_argument("--claude-model", default=common.CLAUDE_MODEL)
     ap.add_argument("--skip-claude", action="store_true")
+    ap.add_argument("--no-repeat", action="store_true", help="refuse a step the local model already tried")
     ap.add_argument("--local-view", choices=["masked", "raw", "v2"], default="masked")
     ap.add_argument("--only", default="")
     ap.add_argument("--tasks", type=Path, help="a JSON list of tasks (id, kind, goal, pages) to use instead of the built-in 30")
@@ -225,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         runs["claude"] = [r for r in rows if r["id"] in ids]
     for runner in runners:
         for task in tasks:
-            row = run_task(browser, runner, task, a.max_steps, a.local_view)
+            row = run_task(browser, runner, task, a.max_steps, a.local_view, a.no_repeat)
             runs.setdefault(runner.name, []).append(row)
             common.write_results(a.out, "browser", runs, str(adapter or ""))  # after every task, so a stop loses nothing
             print(runner.name, row["id"], "PASS" if row["passed"] else f"fail ({row['why']})", row["steps"], f"${row['cost_usd']:.3f}", flush=True)

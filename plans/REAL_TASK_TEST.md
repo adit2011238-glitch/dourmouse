@@ -66,3 +66,16 @@ The real-task part of the gate is met for the first time (27 of 30 is 93% of Cla
 The held-out score counts only an exact match with the one action Claude happened to record. It missed 78 of 114 "done"
 steps, which cost nothing in the real tasks because a run ends when the right pages are reached. Changing the gate is the
 owner's decision; it has not been changed.
+
+### After round 4: one learn-by-doing cycle, and refusing repeated steps
+
+| | 30 test tasks | 30 fresh tasks | Held-out steps |
+|---|---|---|---|
+| Claude | 29 | 25 | 88.6% |
+| Qwen3 4B, round 4 | 27 | 22 | 68.3% |
+| Plus one learn-by-doing cycle (1,000 new tasks, 600 steps) | 26 | 21 | 69.5% |
+| Round 4 with `--no-repeat` (a step already tried is refused) | 25 | 23 | not affected |
+
+Neither change helped: differences of one or two tasks are noise between runs. Round 4 stays the best adapter and nothing
+is switched on. Claude's own held-out score (88.6%) is below the 90% gate, which the owner has chosen to keep.
+The cycle cost about $0.54.
