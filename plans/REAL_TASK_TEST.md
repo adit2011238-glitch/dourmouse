@@ -79,3 +79,19 @@ owner's decision; it has not been changed.
 Neither change helped: differences of one or two tasks are noise between runs. Round 4 stays the best adapter and nothing
 is switched on. Claude's own held-out score (88.6%) is below the 90% gate, which the owner has chosen to keep.
 The cycle cost about $0.54.
+
+### Round 5: the view shows where each link goes
+
+The model's page view now lists each link's address. The 4,014 tasks that had worked before were collected again with
+that view (3,750 worked; 6,538 training examples), and the 4B was trained from scratch on them (2,400 steps).
+
+| | 30 test tasks | 30 fresh tasks | Held-out steps |
+|---|---|---|---|
+| Claude | 29 | 25 | 88.7% (new held-out set) |
+| Qwen3 4B, round 4 | 27 | 22 | 68.3% (old set) |
+| Qwen3 4B, round 5 | 28 | 24 | 74.5% (new set) |
+
+Best so far. Both real-task sets now pass (97% and 96% of Claude). The held-out gate still fails (74.5% against 90%, and
+14 points behind Claude, limit 5), so nothing was promoted or switched on. The held-out sets differ in format, so 68.3%
+and 74.5% are not a like-for-like comparison. All six fresh-set misses were the model saying
+"done" before reaching the needed pages. The round cost about $2.2.
