@@ -80,3 +80,10 @@ def test_only_links_and_search_boxes():
     assert lb.not_allowed("browser_fill", {"target": "e3", "value": "owls"}, els, "") == ""
     assert lb.not_allowed("browser_fill", {"target": "e4", "value": "x"}, els, "")
     assert lb.not_allowed("browser_press", {"key": "Enter"}, els, "browser_open")
+
+
+def test_a_private_page_left_open_is_not_read_and_does_not_block_a_new_search(on):
+    page = Page("URL: x\n- e1 [a] 'Films'\n", "http://100.73.24.117:8096/web/")
+    page.summary = lambda: (_ for _ in ()).throw(AssertionError("the private page was read")) if "100." in page.url() else "URL: y\n"
+    state = run(page, open_("https://en.wikipedia.org/wiki/United_Arab_Emirates"), '{"name": "done", "arguments": {}}')
+    assert state["outcome"] == "done"

@@ -141,12 +141,14 @@ def drive(goal: str, page: Any = None, ask: Any = None) -> None:
             _state.update(running=False, outcome=outcome, reason=reason)
 
     try:
-        for _ in range(MAX_STEPS):
+        for step in range(MAX_STEPS):
             if _stop.is_set():
                 return end("stopped")
             url = page.url()
             summary = ""
-            if url.startswith(("http://", "https://")):
+            # A private page left open before the task (the owner's own server, mail) is never read; the model starts
+            # as if nothing were open. Arriving on one during the task still hands over.
+            if url.startswith(("http://", "https://")) and not (step == 0 and denylist.denied(url)):
                 if denylist.denied(url):
                     return end("handover", "this site is sensitive")
                 sites.add((urlsplit(url).hostname or "").removeprefix("www."))
