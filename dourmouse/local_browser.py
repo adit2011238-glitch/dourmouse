@@ -84,6 +84,8 @@ class _Page:
     def act(self, name: str, args: dict[str, Any]) -> str:
         from dourmouse import browser_agent
 
+        if name == "browser_open":
+            args = {**args, "signed_in": False}  # the small model never drives the owner's signed-in Chrome
         return getattr(browser_agent, name)(args)
 
 
