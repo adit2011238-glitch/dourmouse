@@ -95,3 +95,21 @@ Best so far. Both real-task sets now pass (97% and 96% of Claude). The held-out 
 14 points behind Claude, limit 5), so nothing was promoted or switched on. The held-out sets differ in format, so 68.3%
 and 74.5% are not a like-for-like comparison. All six fresh-set misses were the model saying
 "done" before reaching the needed pages. The round cost about $2.2.
+
+### Round 6: more multi-page examples, trained on top of round 5
+
+Started from a copy of the round 5 adapter and trained 1,200 more steps (learning rate 2e-5 falling to 8e-6) on 14,246
+examples: multi-page tasks counted three times, "done" examples cut to 10% of the data. The held-out set is the same
+one round 5 used, so the numbers compare. The round cost no new Claude spend (its answers were cached).
+
+| | 30 test tasks | 30 fresh tasks | Held-out steps |
+|---|---|---|---|
+| Claude | 29 | 25 | 88.7% |
+| Qwen3 4B, round 5 | 28 | 24 | 74.5% |
+| Qwen3 4B, round 6 | 30 | 23 | 65.9% |
+
+Not better. Held-out fell 8.6 points, mostly because "done" is now rarely right (18 of 120) after the model saw far fewer
+of them. The 30 of 30 on the test tasks should not be trusted: the extra copies of multi-page tasks make memorising
+likely, so the fresh set (23, one below round 5) is the fair comparison. Round 5 stays the best adapter. The held-out
+gate fails (65.9% against 90%, 22.7 points behind Claude, limit 5, and the web_other floor of 70%), so nothing was
+promoted or switched on.
