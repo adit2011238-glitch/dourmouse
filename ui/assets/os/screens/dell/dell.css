@@ -1,5 +1,7 @@
 /* DELL: toolbar row over the page region. The native browser pane is placed exactly over .dl-stage. */
-[data-screen="DELL"] .dl { display: flex; flex-direction: column; gap: var(--tk-space-3); height: 100%; min-height: 0; }
+/* the screen only has a min-height, so a percentage height would not resolve and the page region stayed 360px */
+[data-screen="DELL"] { display: flex; flex-direction: column; min-height: 100%; }
+[data-screen="DELL"] .dl { display: flex; flex-direction: column; gap: var(--tk-space-3); flex: 1 1 auto; min-height: 0; }
 [data-screen="DELL"] .dl-bar { display: flex; align-items: center; gap: var(--tk-space-2); flex-wrap: wrap; }
 [data-screen="DELL"] .dl-dot { width: 8px; height: 8px; border-radius: 50%; margin-left: var(--tk-space-2); background: var(--tk-text-3); }
 [data-screen="DELL"] .dl-dot[data-state="good"] { background: var(--tk-good); }

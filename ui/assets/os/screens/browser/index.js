@@ -48,6 +48,7 @@ import {
   watchLine, googleSignInBlocked, footnotes, makeHistory, sameAddress, tabsModel, tabsKey, tabLabel, zoomLabel, findLabel,
   downloadsModel, activeDownloads, downloadLine, formatBytes, groupHistory, bookmarksModel, bookmarkFor,
 } from './helpers.js';
+import { ownedTabs } from '../dell/helpers.js';
 
 const SVG = (body, extra = '') => raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ' + extra + '>' + body + '</svg>');
 const ICON = {
@@ -1491,7 +1492,7 @@ export default {
       if (disposed) return;
       model = paneModel(s);
       const profileBefore = tm.profile;
-      tm = tabsModel(s);
+      tm = ownerTabs(s);
       paneKnown = true;
       if (profileBefore && profileBefore !== tm.profile) loadBookmarks(); /* another profile has its own bookmarks */
       if (tm.activeId && lastActiveId && tm.activeId !== lastActiveId) {
@@ -1517,6 +1518,20 @@ export default {
       if (att) paintWatch();
     }
 
+    /* The Library's Dell pages live in the same native pane. They are not the owner's browser tabs: leave them
+       out here, and if one of them is in front, bring a browser tab forward instead. */
+    let leavingDell = false;
+    function ownerTabs(s) {
+      const all = tabsModel(s);
+      const tabs = all.tabs.filter((t) => !ownedTabs.has(t.id));
+      if (ownedTabs.has(all.activeId) && !leavingDell) {
+        leavingDell = true;
+        const next = tabs[tabs.length - 1];
+        Promise.resolve(next ? pane.selectTab(next.id) : pane.newTab()).catch(() => {}).finally(() => { leavingDell = false; });
+      }
+      return { ...all, tabs };
+    }
+
     async function connectPane() {
       if (!pane) return;
       paneProblem = '';
@@ -1525,7 +1540,7 @@ export default {
         const s = await pane.state();
         if (disposed || ctx.signal.aborted) return;
         model = paneModel(s);
-        tm = tabsModel(s);
+        tm = ownerTabs(s);
         lastActiveId = tm.activeId;
         paneKnown = true;
         viewShown = model.open;

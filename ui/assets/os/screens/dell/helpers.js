@@ -8,6 +8,9 @@ export const TABS = [
   { id: 'files', label: 'Files' },
 ];
 
+/* pane tabs another screen (Library Dell, Research) owns: the Browser screen leaves them out of its tab strip */
+export const ownedTabs = new Set();
+
 export function tabId(wanted) {
   return TABS.some((t) => t.id === wanted) ? wanted : TABS[0].id;
 }

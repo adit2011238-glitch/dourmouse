@@ -9,7 +9,7 @@
 import { states } from '../../kit/states.js';
 import { isAbort } from '../../core/api.js';
 import { viewBounds, sameBounds } from '../browser/helpers.js';
-import { TABS, tabId, serviceFor, findPaneTab, statusLine } from './helpers.js';
+import { TABS, tabId, serviceFor, findPaneTab, statusLine, ownedTabs } from './helpers.js';
 
 const POLL_MS = 15000;
 const remembered = new Map(); /* service id to pane tab id, kept while the app is open */
@@ -168,6 +168,7 @@ export default {
           await pane.selectTab(id);
         }
         remembered.set(want, id);
+        ownedTabs.add(id);
         if (gone || mine !== seq) return;
         paneError = '';
         ready = want;
