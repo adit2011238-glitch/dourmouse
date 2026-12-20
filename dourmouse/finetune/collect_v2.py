@@ -344,7 +344,7 @@ def run(out: Path, worker: int, of: int, max_usd: float, model: str) -> None:
 _UNGUESSABLE = re.compile(r"/ebooks/\d+/?$|/abs/\d{4}\.\d+|/\d{6,}/?$")
 
 
-def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
+def build(out: Path, data: Path, done_share: float = 0.2, multi_boost: int = 1) -> dict[str, Any]:
     trajs = [json.loads(x) for p in sorted(out.glob("traj_w*.jsonl")) for x in p.read_text().splitlines()]
     splits: dict[str, list[str]] = {"train": [], "valid": [], "test": []}
     meta: list[str] = []
@@ -360,6 +360,7 @@ def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
             continue
         h = int(hashlib.sha256(key.encode()).hexdigest(), 16)
         part = "test" if h % 100 < 15 else "valid" if h % 100 < 22 else "train"
+        several = len({r.get("page") for r in t["rows"]}) > 1  # the task needs more than one page: not done at the first
         for n, row in enumerate(t["rows"]):
             if row.get("final") and h % 1000 >= done_share * 1000:
                 continue
@@ -382,6 +383,8 @@ def build(out: Path, data: Path, done_share: float = 0.2) -> dict[str, Any]:
             if later:
                 times = 3 if call["name"] == "browser_open" else 6
                 fixes["later_opens_3x" if times == 3 else "click_type_rows_6x"] += 1
+            if several and part == "train" and call["name"] != "done":
+                times *= multi_boost
             splits[part] += [json.dumps(example, ensure_ascii=False)] * times
             if part == "test":
                 host = re.sub(r"^https?://([^/]+).*", r"\1", row.get("page") or "")

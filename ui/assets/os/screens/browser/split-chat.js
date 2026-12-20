@@ -15,6 +15,7 @@ import { html, setHtml, raw } from '../../kit/html.js';
 import { isImperativeAffirm } from '../../core/chat.js';
 import { mountThreadView } from '../../kit/thread-view.js';
 import { createControl } from './control-ui.js';
+import { createLocalRun } from './local-run.js';
 import { STARTERS, contextLine } from './split-model.js';
 
 const SVG = (body) => raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>');
@@ -102,7 +103,8 @@ export function createChatColumn({ ctx, control, note, shared, onHide, onSwapSid
   row.append(queued, stopBtn, sendBtn);
   form.append(label, ta, row);
 
-  body.append(head, scroll, form);
+  const local = createLocalRun({ ctx, handover: (text) => ctx.chat.send(text, { focusAgent: 'browser' }) });
+  body.append(head, scroll, local.root, form);
 
   /* the composer state the thread view would have given the shell's box */
   let comp = null;
@@ -126,8 +128,9 @@ export function createChatColumn({ ctx, control, note, shared, onHide, onSwapSid
     if (!text) return;
     ta.value = '';
     fit();
+    /* the thread view's own send (and the column's below) both end in aiChat.send */
     if (comp && comp.onSend) comp.onSend(text);
-    else ctx.chat.send(text, { focusAgent: 'browser' }).catch((err) => ctx.notify({ level: 'error', title: 'Send failed', detail: err && err.message }));
+    else aiChat.send(text).catch((err) => ctx.notify({ level: 'error', title: 'Send failed', detail: err && err.message }));
   }
   ta.addEventListener('input', fit);
   ta.addEventListener('keydown', (e) => {
@@ -159,7 +162,11 @@ export function createChatColumn({ ctx, control, note, shared, onHide, onSwapSid
       paintComposer();
       return Promise.resolve(null);
     }
-    return ctx.chat.send(t, { focusAgent: 'browser', ...(opts || {}) });
+    const usual = () => {
+      return ctx.chat.send(t, { focusAgent: 'browser', ...(opts || {}) });
+    };
+    /* the experimental local model takes the line only when it is on in Settings and nothing is waiting */
+    return ctx.approvals.pending() ? usual() : local.take(t).then((taken) => (taken ? null : usual()));
   };
   function drainWaiting() {
     if (disposed || ctx.chat.busy() || !waiting.length) return;
@@ -244,6 +251,7 @@ export function createChatColumn({ ctx, control, note, shared, onHide, onSwapSid
     },
     dispose() {
       disposed = true;
+      local.dispose();
       if (typeof offControl === 'function') offControl();
       offControl = null;
       if (controlUi) controlUi.dispose();
