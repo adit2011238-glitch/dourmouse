@@ -44,7 +44,7 @@ def status(_req: Request) -> tuple[int, dict[str, Any]]:
         up = list(pool.map(lambda port: _listening(host, port), ports))
     services = [
         {"id": name, "url": f"http://{host}:{port}/", "up": ok}
-        for (name, port), ok in zip(SERVICES, up)
+        for (name, port), ok in zip(SERVICES, up, strict=False)  # up also ends with the SMB port
     ]
     return 200, {
         "ok": True,
