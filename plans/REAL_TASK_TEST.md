@@ -113,3 +113,15 @@ of them. The 30 of 30 on the test tasks should not be trusted: the extra copies 
 likely, so the fresh set (23, one below round 5) is the fair comparison. Round 5 stays the best adapter. The held-out
 gate fails (65.9% against 90%, 22.7 points behind Claude, limit 5, and the web_other floor of 70%), so nothing was
 promoted or switched on.
+
+## Round 7 (2026-12-25)
+
+Resumed from round 5, done_share 0.5, no multi-page boost, 900 iters. Held-out set unchanged (910 steps).
+
+| | 30 real | 30 fresh | held-out |
+|---|---|---|---|
+| Claude | 29 | 25 | 88.7% |
+| Round 5 (saved best) | 28 | 24 | 74.5% |
+| Round 7 | 25 | 20 | 71.3% |
+
+Not better than round 5 on any score. Both gates fail. Nothing promoted; the model stays off. Round 5 stays the saved best.
