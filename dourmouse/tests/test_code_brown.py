@@ -154,3 +154,15 @@ def test_script_reads_names_and_skips_preview_lines():
         text="preview", bounds="[252,1003][600,1040]"
     ) + _node(text="Bob Example", bounds="[252,1171][600,1214]")
     assert script.chat_rows(xml) == [("Alice Example", 957), ("Bob Example", 1171)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["(Use the OnePlus for this.) CODE BROWN", "(Use the Mac for this.) code brown.", "(Use the Both for this.) code brown"],
+)
+def test_home_chat_target_prefix_still_triggers(text):
+    assert cb.is_code_brown(text)
+
+
+def test_target_prefix_does_not_widen_match():
+    assert not cb.is_code_brown("(Use the OnePlus for this.) code brown now")
