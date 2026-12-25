@@ -98,14 +98,17 @@ def test_every_phone_tool_is_wrapped_and_acts_have_an_action_type():
 
 
 def test_browser_steps_are_masked_and_snapshot_gives_the_observation():
-    summary = ("URL: https://mail.google.com/mail/u/0/#inbox/abc\nTITLE: Inbox (3) - priya@example.com\nELEMENTS:\n"
+    summary = ("URL: https://news.example.com/story/42\nTITLE: Story - priya@example.com\nELEMENTS:\n"
                "- e1 [button] 'Compose'\n- e2 [link] 'Priya Sharma: lunch tomorrow?'  (clickable)\nPAGE TEXT: body text here")
     trace.observe_browser(summary)
     trace.browser_step("click", "'Priya Sharma: lunch tomorrow?'")
+    trace.browser_finish("CLICKED e2", False)
     trace.browser_step("fill", "'Search mail' <- (14 characters)")
+    trace.browser_finish("FILLED", False)
     trace.browser_step("snapshot", "page state read")  # reads are not steps
+    trace.browser_finish("", False)
     a, b = _lines()
-    assert a["src"] == "browser" and a["tag"] == "mail" and a["app"] == "mail.google.com"
+    assert a["src"] == "browser" and a["app"] == "news.example.com"
     assert "Priya" not in json.dumps(a) and "lunch" not in json.dumps(a) and "body text" not in json.dumps(a)
     assert any(e["label"] == "Compose" for e in a["obs"]["elements"])
     assert b["action"]["type"] == "type_text" and b["action"]["text_len"] == 14

@@ -1242,6 +1242,23 @@ def save_claude_front_mode_setting(enabled: bool) -> dict[str, Any]:
     return {"ok": True, "detail": "saved", "enabled": enabled, "path": str(path)}
 
 
+LOCAL_BROWSER_SETTING_KEY = "DOURMOUSE_LOCAL_BROWSER_MODEL"
+
+
+def local_browser_model_enabled() -> bool:
+    """The experimental local browser model: off unless the owner turned it on."""
+    return _read_user_config_file().get(LOCAL_BROWSER_SETTING_KEY, "").strip().lower() in ("on", "1", "true", "yes")
+
+
+def save_local_browser_model_setting(enabled: bool) -> dict[str, Any]:
+    path = user_env_path()
+    try:
+        update_user_config({LOCAL_BROWSER_SETTING_KEY: "on" if enabled else "off"})
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "detail": f"could not write config: {exc}"}
+    return {"ok": True, "detail": "saved", "enabled": enabled, "path": str(path)}
+
+
 # --------------------------------------------------------------------------- #
 # Google OAuth full scopes (Gmail/Calendar/Drive via OAuth, not just identity)
 # --------------------------------------------------------------------------- #

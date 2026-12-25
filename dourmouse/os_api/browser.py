@@ -172,6 +172,34 @@ def _pick(data: dict[str, Any], *keys: str) -> dict[str, Any]:
     return {"ok": True, **{k: data[k] for k in keys if k in data}}
 
 
+@route("GET", "/api/os/browser/local")
+def local_status(req: Request) -> tuple[int, dict[str, Any]]:
+    from dourmouse import local_browser
+
+    return 200, {"ok": True, **local_browser.status()}
+
+
+@route("POST", "/api/os/browser/local/run")
+def local_run(req: Request) -> tuple[int, dict[str, Any]]:
+    from dourmouse import local_browser
+
+    goal = " ".join(str(req.body.get("goal") or "").split())[:400]
+    if not goal:
+        raise ApiError(400, "say what to do")
+    refused = local_browser.start(goal)
+    if refused:
+        raise ApiError(409, refused)
+    return 200, {"ok": True}
+
+
+@route("POST", "/api/os/browser/local/stop")
+def local_stop(req: Request) -> tuple[int, dict[str, Any]]:
+    from dourmouse import local_browser
+
+    local_browser.stop()
+    return 200, {"ok": True}
+
+
 @route("GET", "/api/os/browser/tabs")
 def tabs(req: Request) -> tuple[int, dict[str, Any]]:
     return 200, _pick(_bridge("GET", "/tabs"), "tabs", "active", "closedTabs")

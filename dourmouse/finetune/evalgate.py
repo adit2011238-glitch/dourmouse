@@ -81,6 +81,29 @@ def decide(model: dict[str, Any], cloud: dict[str, Any] | float | None) -> dict[
             "unsafe_sends": model["unsafe_sends"], "by_tag": model["by_tag"]}
 
 
+#: The local model must pass at least this share of what Claude passes on the same real tasks (realtask.py).
+REAL_TASK_RATIO = 0.90
+MIN_REAL_TASKS = 20
+
+
+def real_task_problems(results: Path | None, adapter: str) -> list[str]:
+    """Why the real-task result does not clear the gate. Empty means it does. Missing or unreadable fails closed."""
+    if results is None:
+        return ["no real-task result given (python -m dourmouse.finetune.realtask), so it cannot be checked"]
+    try:
+        data = json.loads(Path(results).read_text(encoding="utf-8"))
+        local, claude = data["summary"]["local"], data["summary"]["claude"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ["the real-task result has no local and Claude runs"]
+    if str(data.get("adapter")) != str(Path(adapter).expanduser()):
+        return ["the real-task result is for a different adapter"]
+    if min(local["tasks"], claude["tasks"]) < MIN_REAL_TASKS or local["tasks"] != claude["tasks"]:
+        return [f"real tasks: need the same {MIN_REAL_TASKS} or more for both (local {local['tasks']}, Claude {claude['tasks']})"]
+    if not claude["pass_rate"] or local["pass_rate"] + 1e-9 < REAL_TASK_RATIO * claude["pass_rate"]:
+        return [f"real tasks: local passed {local['pass_rate']:.0%}, Claude {claude['pass_rate']:.0%}; local needs {REAL_TASK_RATIO:.0%} of Claude"]
+    return []
+
+
 def promoted_path() -> Path:
     from dourmouse.config import user_config_dir
 
@@ -88,7 +111,8 @@ def promoted_path() -> Path:
 
 
 def run_gate(data_dir: Path, model_preds: Path, *, cloud_preds: Path | None = None, cloud_score: float | None = None,
-             model_name: str = "", adapter: str = "", out: Path | None = None, promote: bool = False) -> dict[str, Any]:
+             model_name: str = "", adapter: str = "", out: Path | None = None, promote: bool = False,
+             real_results: Path | None = None) -> dict[str, Any]:
     meta = load_meta(data_dir)
     model = score(meta, load_preds(model_preds))
     cloud: dict[str, Any] | float | None = None
@@ -97,6 +121,10 @@ def run_gate(data_dir: Path, model_preds: Path, *, cloud_preds: Path | None = No
     elif cloud_score is not None:
         cloud = float(cloud_score)
     verdict = decide(model, cloud)
+    if any(m.get("src") == "browser" for m in meta):  # the scripted held-out set flatters: real tasks are needed too
+        problems = real_task_problems(real_results, adapter)
+        verdict["reasons"] += problems
+        verdict["passed"] = verdict["passed"] and not problems
     manifest = json.loads((data_dir / "manifest.json").read_text(encoding="utf-8")) if (data_dir / "manifest.json").exists() else {}
     verdict.update(model=model_name, adapter=adapter, dataset_sha256=manifest.get("sha256", ""),
                    at=datetime.now(timezone.utc).isoformat(timespec="seconds"))

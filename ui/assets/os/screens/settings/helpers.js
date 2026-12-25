@@ -127,7 +127,7 @@ export function localModelRow(models) {
   if (models && models.local_active) {
     return { tone: 'bad', word: 'in use', text: 'The active backend is a local server (' + models.base_url + '). The rule is large cloud models only.' };
   }
-  return { tone: 'warn', word: 'policy', text: 'Owner rule: large cloud models only, because small and local ones are slow and unreliable at calling tools. Nothing in the code blocks a local model, so this is a rule for you, not a lock.' };
+  return { tone: 'warn', word: 'policy', text: 'Owner rule: large cloud models only, because small and local ones are slow and unreliable at calling tools. Two local exceptions were approved on 2026-12-18: masking names on this Mac before text goes to the cloud, and browser steps only after the 90% gate passes. No local chat model and no silent local fallback. Nothing in the code blocks a local model, so this is a rule for you, not a lock.' };
 }
 
 export function backendRow(b) {

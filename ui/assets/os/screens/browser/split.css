@@ -85,3 +85,8 @@
 [data-screen="BROWSER"] .bw-split[data-chat-visible="1"] .cb-control-slot { display: none; }
 
 [data-screen="BROWSER"] .bw-split[data-dragging="1"] { cursor: ew-resize; user-select: none; }
+
+[data-screen="BROWSER"] .bw-local { margin: 0 10px 6px; padding: 8px 10px; border: 1px solid var(--tk-separator); border-radius: 10px; font-size: 12px; max-height: 180px; overflow: auto; }
+[data-screen="BROWSER"] .bw-local ol { margin: 4px 0; padding-left: 18px; }
+[data-screen="BROWSER"] .bw-local li { overflow-wrap: anywhere; }
+[data-screen="BROWSER"] .bw-local button { margin: 4px 6px 0 0; }
