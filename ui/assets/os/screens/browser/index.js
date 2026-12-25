@@ -1443,12 +1443,6 @@ export default {
       if (n) mo.observe(n, { attributes: true, attributeFilter: ['data-min', 'data-sidebar', 'data-dock', 'class', 'style', 'hidden'] });
     });
     bodyEl.addEventListener('scroll', schedule, { passive: true });
-    /* a drag that ended outside the window must not leave the page hidden for good */
-    window.addEventListener('blur', () => {
-      if (!dragging) return;
-      dragging = false;
-      applyView();
-    }, { signal: ctx.signal });
     ctx.overlays.onChange(() => paint());
 
     function shutDown() {
