@@ -1,0 +1,63 @@
+"""The signed-in Chrome mirror: input translation and the WebSocket framing (no Chrome needed)."""
+
+import pytest
+
+from dourmouse.os_api import ApiError, chrome_mirror as cm
+
+
+def test_mouse_click_becomes_press_with_button():
+    (method, p), = cm.build_input({"kind": "mouse", "type": "down", "x": 10, "y": 20, "button": 0})
+    assert method == "Input.dispatchMouseEvent" and p["type"] == "mousePressed" and p["button"] == "left" and p["clickCount"] == 1
+
+
+def test_mouse_move_has_no_button():
+    (_, p), = cm.build_input({"kind": "mouse", "type": "move", "x": 1, "y": 2})
+    assert p["type"] == "mouseMoved" and p["button"] == "none" and p["clickCount"] == 0
+
+
+def test_wheel_and_text_and_nav():
+    (_, p), = cm.build_input({"kind": "wheel", "x": 5, "y": 6, "dy": 120})
+    assert p["type"] == "mouseWheel" and p["deltaY"] == 120
+    assert cm.build_input({"kind": "text", "text": "hi"}) == [("Input.insertText", {"text": "hi"})]
+    assert cm.build_input({"kind": "nav", "action": "url", "url": "https://mail.google.com"})[0][0] == "Page.navigate"
+
+
+def test_key_with_ctrl_sends_no_text():
+    (_, p), = cm.build_input({"kind": "key", "type": "down", "key": "a", "text": "a", "ctrl": True})
+    assert "text" not in p and p["modifiers"] == 2
+    (_, p), = cm.build_input({"kind": "key", "type": "down", "key": "a", "text": "a"})
+    assert p["text"] == "a"
+
+
+@pytest.mark.parametrize("body", [
+    {"kind": "nav", "action": "url", "url": "file:///etc/passwd"},
+    {"kind": "nav", "action": "url", "url": "javascript:alert(1)"},
+    {"kind": "mouse", "type": "wiggle"},
+    {"kind": "nope"},
+    {"kind": "text", "text": ""},
+])
+def test_refuses_bad_input(body):
+    with pytest.raises(ApiError):
+        cm.build_input(body)
+
+
+def test_frame_roundtrip_through_a_socket_pair():
+    import socket
+    a, b = socket.socketpair()
+    try:
+        frame = cm.encode_frame('{"id":1}')
+        assert frame[0] == 0x81 and frame[1] & 0x80  # client frames are masked
+        # a server frame (unmasked) is read back whole, including the 126-length form
+        text = "x" * 300
+        b.sendall(bytes([0x81, 126]) + len(text).to_bytes(2, "big") + text.encode())
+        assert cm.read_message(a) == text
+    finally:
+        a.close()
+        b.close()
+
+
+def test_frame_route_refuses_when_chrome_has_no_control_port(monkeypatch):
+    monkeypatch.setattr(cm.chrome_profile, "live_port", lambda *a, **k: None)
+    with pytest.raises(ApiError) as e:
+        cm.frame()
+    assert e.value.status == 409
