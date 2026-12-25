@@ -48,6 +48,7 @@ import {
   watchLine, googleSignInBlocked, footnotes, makeHistory, sameAddress, tabsModel, tabsKey, tabLabel, zoomLabel, findLabel,
   downloadsModel, activeDownloads, downloadLine, formatBytes, groupHistory, bookmarksModel, bookmarkFor,
 } from './helpers.js';
+import { panels as mirrorPanels } from './mirror.js';
 import { ownedTabs } from '../dell/helpers.js';
 
 const SVG = (body, extra = '') => raw('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ' + extra + '>' + body + '</svg>');
@@ -127,6 +128,7 @@ export default {
     let viewShown = false;
     let lastBounds = null;
     let dragging = false;
+    let hideWhy = ''; /* why the native page is not on screen right now, for the cover text */
     let dirty = false; /* the owner is typing in the address field */
     let att = null; /* GET /api/os/browser/attached */
     let attBusy = false;
@@ -354,6 +356,8 @@ export default {
         safe(pane.hide());
       }
       pageEl.dataset.viewShown = viewShown ? '1' : '0';
+      /* say WHY the page is off, so the cover never blames a panel that is not open */
+      hideWhy = viewShown ? '' : panel ? 'a panel is open' : ctx.overlays.open() ? 'a menu is open' : dragging ? 'the page is being resized' : !b ? 'its area has no size yet' : '';
     }
 
     function paintSize() {
@@ -393,7 +397,7 @@ export default {
       if (key === regionKey) {
         if (key.startsWith('populated:pane')) {
           const cover = pageEl.querySelector('.bw-cover');
-          if (cover) cover.textContent = viewShown ? '' : v.loading ? 'Loading' : 'The page is hidden while a panel is open.';
+          if (cover) cover.textContent = viewShown ? '' : v.loading ? 'Loading' : hideWhy ? 'The page is hidden while ' + hideWhy + '.' : 'Showing the page';
         }
         return;
       }
@@ -461,6 +465,7 @@ export default {
         actionKey = key;
         const g = GOOGLE_ACTIONS[googleStep];
         ctx.chrome.setActions([
+          ...(googleStep === 'ready' ? [{ id: 'chromeHere', label: 'Use signed-in Chrome here', spec: 'Shows the signed-in Dourmouse Chrome inside this page, so you can use Gmail and other Google pages without a second window.', onClick: () => openPanel('chrome') }] : []),
           ...(g ? [{ id: 'google', label: g.label, spec: g.spec, disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
           {
             id: 'ext', label: 'Open externally', disabled: !web,
@@ -1062,6 +1067,9 @@ export default {
       else if (privacyUi && (panel === 'sites' || panel === 'passwords')) {
         const close = panelButton('Close', () => closePanel(), 'Goes back to the page.');
         panelHandle = privacyUi.panels[panel](panelRoot, { head: panelHead, button: panelButton, close });
+      } else if (panel === 'chrome') {
+        const close = panelButton('Close', () => closePanel(), 'Goes back to the page.');
+        panelHandle = mirrorPanels.chrome(panelRoot, { head: panelHead, button: panelButton, close, api: ctx.api });
       } else if (manageUi && (panel === 'extensions' || panel === 'profiles')) {
         const close = panelButton('Close', () => closePanel(), 'Goes back to the page.');
         panelHandle = manageUi.panels[panel](panelRoot, { head: panelHead, button: panelButton, close });
@@ -1435,6 +1443,12 @@ export default {
       if (n) mo.observe(n, { attributes: true, attributeFilter: ['data-min', 'data-sidebar', 'data-dock', 'class', 'style', 'hidden'] });
     });
     bodyEl.addEventListener('scroll', schedule, { passive: true });
+    /* a drag that ended outside the window must not leave the page hidden for good */
+    window.addEventListener('blur', () => {
+      if (!dragging) return;
+      dragging = false;
+      applyView();
+    }, { signal: ctx.signal });
     ctx.overlays.onChange(() => paint());
 
     function shutDown() {
