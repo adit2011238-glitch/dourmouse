@@ -4168,6 +4168,19 @@ app.on("will-quit", () => {
 
 function createMainWindow() {
   const geometry = readWindowState();
+  // DOURMOUSE_WINDOW_DISPLAY=external starts the console on the first external monitor (used for
+  // hands-off testing so the window stays out of the way of the person using the main screen).
+  if (String(process.env.DOURMOUSE_WINDOW_DISPLAY || "").toLowerCase() === "external") {
+    const ext = screen.getAllDisplays().find((d) => !d.internal);
+    if (ext) {
+      const wa = ext.workArea;
+      geometry.x = wa.x + 40;
+      geometry.y = wa.y + 40;
+      geometry.width = Math.max(1024, wa.width - 80);
+      geometry.height = Math.max(680, wa.height - 80);
+      geometry.maximized = false;
+    }
+  }
   const win = new BrowserWindow({
     width: Number(geometry.width) || 1440,
     height: Number(geometry.height) || 900,
