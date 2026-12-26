@@ -1,0 +1,4 @@
+[data-screen="APPEMBED"] .ae-help { margin: 2px 0 6px; font-size: var(--dm-text-xs); overflow-wrap: anywhere; }
+[data-screen="APPEMBED"] .ae-btns { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+[data-screen="APPEMBED"] .ae-btns .os-btn[disabled] { opacity: .45; cursor: not-allowed; }
+[data-screen="APPEMBED"] .ae-note { margin-top: 6px; font-size: var(--dm-text-xs); overflow-wrap: anywhere; }
