@@ -39,6 +39,7 @@ const appearanceLib = require("./appearance");
 const appMenuLib = require("./appmenu");
 const askLib = require("./ask");
 const webappsLib = require("./webapps");
+const appmirrorLib = require("./appmirror");
 
 // An isolated copy (a test run, a second profile) can keep every file the shell
 // writes (window state, the browser profile, history, bookmarks, downloads list)
@@ -2552,6 +2553,41 @@ ipcMain.handle("pane:tab-reopen", () => {
   const tab = reopenClosedTab();
   return tab ? { ok: true, id: tab.id } : { ok: false, error: "no closed tab to reopen" };
 });
+// ---- Apps pane: mirror any Mac app window into a Dourmouse window on a chosen display ----
+const mirrorWindows = new Map(); // window source id -> BrowserWindow
+async function mirrorSources() {
+  const { desktopCapturer } = electronApi;
+  const srcs = await desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 } });
+  const own = BrowserWindow.getAllWindows().map((w) => w.getTitle());
+  return appmirrorLib.cleanSources(srcs, own);
+}
+ipcMain.handle("mirror:list", async () => {
+  const status = process.platform === "darwin" && systemPreferences && typeof systemPreferences.getMediaAccessStatus === "function"
+    ? systemPreferences.getMediaAccessStatus("screen") : "granted";
+  const card = appmirrorLib.permissionCard(status);
+  if (card) return { ok: true, windows: [], permission: card };
+  try { return { ok: true, windows: await mirrorSources(), permission: null }; }
+  catch (err) { return { ok: false, windows: [], error: String((err && err.message) || err) }; }
+});
+ipcMain.handle("mirror:open", async (_evt, req) => {
+  let plan;
+  try { plan = appmirrorLib.planMirror(req || {}, await mirrorSources(), screen.getAllDisplays().map((d) => ({ id: d.id, internal: Boolean(d.internal), workArea: d.workArea })), screen.getPrimaryDisplay().id); }
+  catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
+  if (!plan.ok) return plan;
+  const old = mirrorWindows.get(plan.source.id);
+  if (old && !old.isDestroyed()) { old.setBounds(plan.bounds); old.show(); old.focus(); return { ok: true, display: plan.display }; }
+  // Its own in-memory session: the page may only ask for the screen stream, nothing else, and it shares no cookies.
+  const mses = session.fromPartition("dourmouse-mirror");
+  mses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === "media"));
+  mses.setPermissionCheckHandler((_wc, permission) => permission === "media");
+  const win = new BrowserWindow({ ...plan.bounds, title: plan.source.title, backgroundColor: "#000000", webPreferences: { partition: "dourmouse-mirror", contextIsolation: true, sandbox: true } });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(appmirrorLib.mirrorPage(plan.source)));
+  mirrorWindows.set(plan.source.id, win);
+  win.on("closed", () => mirrorWindows.delete(plan.source.id));
+  return { ok: true, display: plan.display };
+});
+
 // ---- Apps pane: embedded web apps (Spotify) in the pane or in their own window on a chosen display ----
 const webappWindows = new Map(); // `${appId}:${displayId}` -> BrowserWindow
 function displayList() {
