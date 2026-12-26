@@ -13,7 +13,6 @@ be restored locally. Folders/files that look like secrets are skipped, never rea
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re

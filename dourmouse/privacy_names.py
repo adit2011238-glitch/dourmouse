@@ -52,44 +52,16 @@ class NonLocalDetector(ValueError):
 # Gazetteers (small on purpose: the local detector covers the long tail)
 # --------------------------------------------------------------------------- #
 
-_FIRST_NAMES = frozenset("""
-Aarav Aditya Adit Akash Amit Ananya Anil Anita Anjali Arjun Aryan Deepak Divya Gaurav Ishaan Kavya Kiran
-Krishna Manish Meera Neha Nikhil Pooja Priya Rahul Raj Rajesh Rohan Rohit Sanjay Sneha Sunil Suresh Vikram Vivek
-James John Robert Michael William David Richard Joseph Thomas Charles Christopher Daniel Matthew Anthony Mark
-Donald Steven Paul Andrew Joshua Kenneth Kevin Brian George Timothy Ronald Edward Jason Jeffrey Ryan Jacob Gary
-Nicholas Eric Jonathan Stephen Larry Justin Scott Brandon Benjamin Samuel Gregory Alexander Patrick Frank Jack
-Dennis Jerry Tyler Aaron Henry Douglas Peter Adam Nathan Zachary Walter Harold Kyle Carl Arthur Gerald Roger
-Keith Jeremy Terry Lawrence Sean Christian Albert Joe Ethan Austin Jesse Willie Billy Bryan Bruce Jordan Ralph
-Roy Noah Dylan Eugene Wayne Alan Juan Louis Russell Gabriel Randy Philip Harry Vincent Bobby Johnny Logan
-Mary Patricia Jennifer Linda Elizabeth Barbara Susan Jessica Sarah Karen Nancy Lisa Betty Margaret Sandra Ashley
-Kimberly Emily Donna Michelle Dorothy Carol Amanda Melissa Deborah Stephanie Rebecca Sharon Laura Cynthia
-Kathleen Amy Angela Shirley Anna Brenda Pamela Emma Nicole Helen Samantha Katherine Christine Debra Rachel
-Carolyn Janet Catherine Maria Heather Diane Ruth Julie Olivia Joyce Virginia Victoria Kelly Lauren Christina
-Joan Evelyn Judith Megan Andrea Cheryl Hannah Jacqueline Martha Gloria Teresa Ann Sara Madison Frances Kathryn
-Janice Jean Abigail Alice Julia Judy Sophia Grace Denise Amber Doris Marilyn Danielle Beverly Isabella Theresa
-Diana Natalie Brittany Charlotte Marie Kayla Alexis Lori Mohammed Muhammad Ahmed Ali Omar Fatima Aisha Yusuf
-Pierre Luc Marco Luca Giulia Sofia Carlos Jose Ivan Olga Ingrid
-""".split())
+_FIRST_NAMES = frozenset(["Aarav", "Aditya", "Adit", "Akash", "Amit", "Ananya", "Anil", "Anita", "Anjali", "Arjun", "Aryan", "Deepak", "Divya", "Gaurav", "Ishaan", "Kavya", "Kiran", "Krishna", "Manish", "Meera", "Neha", "Nikhil", "Pooja", "Priya", "Rahul", "Raj", "Rajesh", "Rohan", "Rohit", "Sanjay", "Sneha", "Sunil", "Suresh", "Vikram", "Vivek", "James", "John", "Robert", "Michael", "William", "David", "Richard", "Joseph", "Thomas", "Charles", "Christopher", "Daniel", "Matthew", "Anthony", "Mark", "Donald", "Steven", "Paul", "Andrew", "Joshua", "Kenneth", "Kevin", "Brian", "George", "Timothy", "Ronald", "Edward", "Jason", "Jeffrey", "Ryan", "Jacob", "Gary", "Nicholas", "Eric", "Jonathan", "Stephen", "Larry", "Justin", "Scott", "Brandon", "Benjamin", "Samuel", "Gregory", "Alexander", "Patrick", "Frank", "Jack", "Dennis", "Jerry", "Tyler", "Aaron", "Henry", "Douglas", "Peter", "Adam", "Nathan", "Zachary", "Walter", "Harold", "Kyle", "Carl", "Arthur", "Gerald", "Roger", "Keith", "Jeremy", "Terry", "Lawrence", "Sean", "Christian", "Albert", "Joe", "Ethan", "Austin", "Jesse", "Willie", "Billy", "Bryan", "Bruce", "Jordan", "Ralph", "Roy", "Noah", "Dylan", "Eugene", "Wayne", "Alan", "Juan", "Louis", "Russell", "Gabriel", "Randy", "Philip", "Harry", "Vincent", "Bobby", "Johnny", "Logan", "Mary", "Patricia", "Jennifer", "Linda", "Elizabeth", "Barbara", "Susan", "Jessica", "Sarah", "Karen", "Nancy", "Lisa", "Betty", "Margaret", "Sandra", "Ashley", "Kimberly", "Emily", "Donna", "Michelle", "Dorothy", "Carol", "Amanda", "Melissa", "Deborah", "Stephanie", "Rebecca", "Sharon", "Laura", "Cynthia", "Kathleen", "Amy", "Angela", "Shirley", "Anna", "Brenda", "Pamela", "Emma", "Nicole", "Helen", "Samantha", "Katherine", "Christine", "Debra", "Rachel", "Carolyn", "Janet", "Catherine", "Maria", "Heather", "Diane", "Ruth", "Julie", "Olivia", "Joyce", "Virginia", "Victoria", "Kelly", "Lauren", "Christina", "Joan", "Evelyn", "Judith", "Megan", "Andrea", "Cheryl", "Hannah", "Jacqueline", "Martha", "Gloria", "Teresa", "Ann", "Sara", "Madison", "Frances", "Kathryn", "Janice", "Jean", "Abigail", "Alice", "Julia", "Judy", "Sophia", "Grace", "Denise", "Amber", "Doris", "Marilyn", "Danielle", "Beverly", "Isabella", "Theresa", "Diana", "Natalie", "Brittany", "Charlotte", "Marie", "Kayla", "Alexis", "Lori", "Mohammed", "Muhammad", "Ahmed", "Ali", "Omar", "Fatima", "Aisha", "Yusuf", "Pierre", "Luc", "Marco", "Luca", "Giulia", "Sofia", "Carlos", "Jose", "Ivan", "Olga", "Ingrid"])
 
-_SINGLE_CITIES = """
-London Manchester Birmingham Liverpool Leeds Sheffield Bristol Edinburgh Glasgow Cardiff Belfast Southampton
-Brighton Coventry Aberdeen Dundee Swansea Norwich Mumbai Delhi Bangalore Bengaluru Hyderabad Chennai Kolkata
-Pune Ahmedabad Jaipur Lucknow Surat Kanpur Nagpur Indore Bhopal Patna Chandigarh Gurgaon Gurugram Noida Kochi
-Coimbatore Visakhapatnam Vadodara Ludhiana Agra Dehradun Thiruvananthapuram Guwahati Ranchi Raipur Amritsar
-Varanasi Mysore Mysuru Paris Berlin Madrid Barcelona Rome Milan Amsterdam Brussels Vienna Zurich Geneva Munich
-Hamburg Frankfurt Dublin Lisbon Prague Warsaw Budapest Stockholm Oslo Copenhagen Helsinki Athens Istanbul Moscow
-Dubai Singapore Tokyo Osaka Kyoto Seoul Beijing Shanghai Shenzhen Guangzhou Taipei Bangkok Jakarta Manila Sydney
-Melbourne Brisbane Auckland Wellington Toronto Vancouver Montreal Ottawa Calgary Chicago Houston Philadelphia
-Dallas Seattle Denver Boston Atlanta Miami Detroit Baltimore Cairo Lagos Nairobi Johannesburg Riyadh Doha Tehran
-Karachi Lahore Islamabad Dhaka Colombo Kathmandu Bogota
-""".split()
+_SINGLE_CITIES = ["London", "Manchester", "Birmingham", "Liverpool", "Leeds", "Sheffield", "Bristol", "Edinburgh", "Glasgow", "Cardiff", "Belfast", "Southampton", "Brighton", "Coventry", "Aberdeen", "Dundee", "Swansea", "Norwich", "Mumbai", "Delhi", "Bangalore", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Pune", "Ahmedabad", "Jaipur", "Lucknow", "Surat", "Kanpur", "Nagpur", "Indore", "Bhopal", "Patna", "Chandigarh", "Gurgaon", "Gurugram", "Noida", "Kochi", "Coimbatore", "Visakhapatnam", "Vadodara", "Ludhiana", "Agra", "Dehradun", "Thiruvananthapuram", "Guwahati", "Ranchi", "Raipur", "Amritsar", "Varanasi", "Mysore", "Mysuru", "Paris", "Berlin", "Madrid", "Barcelona", "Rome", "Milan", "Amsterdam", "Brussels", "Vienna", "Zurich", "Geneva", "Munich", "Hamburg", "Frankfurt", "Dublin", "Lisbon", "Prague", "Warsaw", "Budapest", "Stockholm", "Oslo", "Copenhagen", "Helsinki", "Athens", "Istanbul", "Moscow", "Dubai", "Singapore", "Tokyo", "Osaka", "Kyoto", "Seoul", "Beijing", "Shanghai", "Shenzhen", "Guangzhou", "Taipei", "Bangkok", "Jakarta", "Manila", "Sydney", "Melbourne", "Brisbane", "Auckland", "Wellington", "Toronto", "Vancouver", "Montreal", "Ottawa", "Calgary", "Chicago", "Houston", "Philadelphia", "Dallas", "Seattle", "Denver", "Boston", "Atlanta", "Miami", "Detroit", "Baltimore", "Cairo", "Lagos", "Nairobi", "Johannesburg", "Riyadh", "Doha", "Tehran", "Karachi", "Lahore", "Islamabad", "Dhaka", "Colombo", "Kathmandu", "Bogota"]
 _MULTI_CITIES = ("Hong Kong", "Kuala Lumpur", "Cape Town", "Mexico City", "Buenos Aires", "Sao Paulo",
                  "Rio de Janeiro", "San Francisco", "Los Angeles", "San Diego", "San Jose", "New York",
                  "New Delhi", "Las Vegas")
 #: Also ordinary words or names: masked as a place only when written as one ("in Austin", "from Reading").
 _AMBIGUOUS_CITIES = frozenset({"Austin", "Reading", "Phoenix", "Portland", "Washington", "Goa", "Perth", "Lima",
                                "Santiago", "Oxford", "Cambridge", "Newcastle", "Nashville", "Nottingham",
-                               "Leicester", "Phoenix"})
+                               "Leicester"})
 _CITY_WORDS = frozenset(_SINGLE_CITIES) | _AMBIGUOUS_CITIES
 
 _NAME_WORD = r"[A-Z][a-z]+(?:[-'][A-Z]?[a-z]+)?"

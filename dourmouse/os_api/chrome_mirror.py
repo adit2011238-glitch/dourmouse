@@ -143,7 +143,7 @@ def _http(port: int, path: str, method: str = "GET") -> Any:
     """Chrome 111+ answers ``/json/new`` only to PUT (a GET gets 405), which is why a new tab never opened."""
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
-        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:  # noqa: S310 - localhost debug port
             body = resp.read()
     except (urllib.error.URLError, OSError) as exc:
         raise MirrorError("The Dourmouse Chrome did not answer on its control port.") from exc

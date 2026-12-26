@@ -43,4 +43,4 @@ scipy==1.18.1
 # real time on Apple silicon. Optional: without it TTS falls back to piper,
 # then the Mac built-in 'say'. Needs espeak-ng for non-dictionary words
 # (brew install espeak-ng).
-kokoro==0.9.4
+kokoro==0.9.4; python_version < "3.13"

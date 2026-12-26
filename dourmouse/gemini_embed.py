@@ -47,10 +47,10 @@ def default_mask() -> Callable[[str], str] | None:
 
 
 def _post(url: str, body: dict[str, Any], key: str) -> dict[str, Any]:
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310 - https Gemini endpoint
         url, data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "x-goog-api-key": key})
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
         return json.loads(resp.read().decode())
 
 
