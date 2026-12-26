@@ -688,6 +688,7 @@ export default {
       ready: { label: 'Close Google Chrome', path: 'quit', spec: 'Closes the Dourmouse Chrome and its control port. Your sign-in stays saved in its profile.' },
     };
     let googleSeq = 0;
+    let autoChrome = false;
     async function refreshGoogle() {
       const mine = ++googleSeq;
       try {
@@ -695,6 +696,13 @@ export default {
         if (disposed || mine !== googleSeq) return; /* a newer answer is already in */
         googleStep = d && d.step ? String(d.step) : '';
         paint();
+        /* The signed-in Chrome is the default view: once per visit, when a Google account is already saved in its
+           profile, connect it if needed and show it here. Any failure leaves the ordinary pane in place. */
+        if (!autoChrome && d && d.account && (googleStep === 'ready' || googleStep === 'signing_in' || googleStep === 'open')) {
+          autoChrome = true;
+          if (googleStep === 'open') await googleAct('connect');
+          if (!disposed) await useChromeHere();
+        }
       } catch (err) {
         if (isAbort(err) || disposed || mine !== googleSeq) return;
         googleStep = '';
