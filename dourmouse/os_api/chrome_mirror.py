@@ -139,9 +139,11 @@ class _Session:
             pass
 
 
-def _http(port: int, path: str) -> Any:
+def _http(port: int, path: str, method: str = "GET") -> Any:
+    """Chrome 111+ answers ``/json/new`` only to PUT (a GET gets 405), which is why a new tab never opened."""
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=_TIMEOUT) as resp:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
+        with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
             body = resp.read()
     except (urllib.error.URLError, OSError) as exc:
         raise MirrorError("The Dourmouse Chrome did not answer on its control port.") from exc
@@ -195,7 +197,7 @@ def frame(target: str | None = None) -> dict[str, Any]:
     with _LOCK:
         try:
             sess, tabs = _session(port, target)
-            shot = sess.call("Page.captureScreenshot", {"format": "jpeg", "quality": 60})
+            shot = sess.call("Page.captureScreenshot", {"format": "jpeg", "quality": 60, "fromSurface": True})
             metrics = sess.call("Page.getLayoutMetrics")
         except (MirrorError, OSError) as exc:
             _drop()
@@ -269,7 +271,7 @@ def send_input(body: dict[str, Any]) -> dict[str, Any]:
             tid = str(body.get("id", ""))
             try:
                 if action == "new":
-                    _http(port, "/json/new?about:blank")
+                    _http(port, "/json/new?about:blank", "PUT")
                 elif action in ("activate", "close") and any(t["id"] == tid for t in pages(port)):
                     _http(port, f"/json/{'activate' if action == 'activate' else 'close'}/{tid}")
                 else:
