@@ -18,7 +18,7 @@ import { ring } from '../../core/ring.js';
 import { clock } from '../../kit/format.js';
 import { isAbort } from '../../core/api.js';
 import { SCREENS } from '../../core/registry.js';
-import { planFor, chooseEngine, wakewordTag, stripDataUrl, MAX_RECORD_S, LOG_CAP } from './helpers.js';
+import { planFor, chooseEngine, wakewordTag, stripDataUrl, MAX_RECORD_S, LOG_CAP, PTT_KEYS, pttKeyCode, isHoldKey, typingTarget, holdWasReal, speakableReply, turnNote } from './helpers.js';
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -34,12 +34,13 @@ export default {
   thread: false,
 
   async mount(root, ctx) {
-    const st = { voice: null, info: null, engine: null, recording: false, secs: 0, stopTimer: null, recorder: null, stream: null, sr: null, busy: false };
+    const st = { voice: null, info: null, engine: null, recording: false, secs: 0, stopTimer: null, recorder: null, stream: null, sr: null, busy: false, holding: false, holdAt: 0, releasedEarly: false, audio: null, speakCtl: null, pttKey: 'AltRight' };
     const log = ring(LOG_CAP);
 
     /* ---------------- skeleton ---------------- */
     setHtml(root, html`
       <div class="card"><div class="lbl">Capture</div><div id="voiCap" data-region></div>
+        <div class="voi-row"><button class="os-btn" id="voiHold" type="button" data-spec="Push to talk. Hold this button (or Space while it is focused, or the hold key chosen here anywhere on this screen), speak, and let go. The recording is transcribed on this Mac, sent to the companion like typed text, and the reply is read aloud. Pressing again while it speaks stops the voice.">HOLD TO TALK</button><label class="muted">Hold key <select class="os-field" id="voiKey" aria-label="Hold key" data-spec="The key to hold anywhere on this screen to talk. It is kept on this device. Typing in a field never starts a recording."></select></label></div>
         <div class="voi-note" id="voiNote" role="status" hidden></div></div>
       <div class="card" style="margin-top:12px"><div class="lbl">Voice commands</div>
         <div id="voiCmds" data-region></div>
@@ -54,6 +55,15 @@ export default {
     const runBtn = $('voiRun');
     const logEl = $('voiLog');
     const wakeEl = $('voiWake');
+    const holdBtn = $('voiHold');
+    const keyEl = $('voiKey');
+    st.pttKey = pttKeyCode(ctx.prefs.get('pttKey'));
+    PTT_KEYS.forEach((k) => {
+      const o = el('option', '', k.label);
+      o.value = k.code;
+      keyEl.append(o);
+    });
+    keyEl.value = st.pttKey;
     root.dataset.state = 'loading';
 
     const note = (text, tone) => {
@@ -183,6 +193,125 @@ export default {
       location.hash = '#/home';
     }
 
+    /* ---------------- spoken reply (barge-in: any new press stops it) ---------------- */
+    function stopSpeaking() {
+      if (st.speakCtl) {
+        st.speakCtl.abort();
+        st.speakCtl = null;
+      }
+      if (st.audio) {
+        try {
+          st.audio.pause();
+        } catch (_err) {
+          /* already stopped */
+        }
+        st.audio = null;
+      }
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+
+    async function speak(text) {
+      stopSpeaking();
+      const ctl = new AbortController();
+      st.speakCtl = ctl;
+      try {
+        const d = await ctx.api.post('/api/os/voice/speak', { text }, { signal: ctl.signal });
+        if (ctl.signal.aborted || ctx.signal.aborted) return;
+        const a = new Audio('data:' + (d.mime || 'audio/wav') + ';base64,' + d.audio_b64);
+        st.audio = a;
+        a.onended = () => {
+          if (st.audio === a) st.audio = null;
+        };
+        await a.play();
+      } catch (err) {
+        if (isAbort(err) || ctl.signal.aborted) return;
+        /* the server voice is off or missing: the window's own voice is local on a Mac */
+        if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+          window.speechSynthesis.speak(new window.SpeechSynthesisUtterance(text.slice(0, 1500)));
+          note('Server speech is switched off, so this window\'s own voice read the reply.');
+        } else {
+          note('Could not read the reply aloud: ' + (err && err.message ? err.message : String(err)), 'error');
+        }
+      }
+    }
+
+    /* The transcript goes to the normal chat thread (same tools, same approval cards as typing). The reply is
+       spoken when the turn is done. Nothing here can approve anything: a spoken yes is refused by planFor. */
+    async function askAndSpeak(text) {
+      const off = ctx.chat.subscribe(({ kind, turn }) => {
+        if (kind === 'turn') note(turnNote(turn));
+      });
+      let turn = null;
+      try {
+        turn = await ctx.chat.send(text);
+      } catch (err) {
+        ctx.notify({ level: 'error', title: 'Could not send to the companion', detail: err && err.message });
+      } finally {
+        off();
+      }
+      if (ctx.signal.aborted) return;
+      note('');
+      const say = speakableReply(turn);
+      if (say) await speak(say);
+      else if (!turn) note('The companion is busy; your request is queued and will not be read aloud.');
+    }
+
+    /* ---------------- hold to talk ---------------- */
+    function holdStart() {
+      const e = st.engine;
+      if (!e || !e.ok || st.holding || st.busy) return;
+      stopSpeaking();
+      st.holding = true;
+      st.releasedEarly = false;
+      st.holdAt = Date.now();
+      holdBtn.setAttribute('aria-pressed', 'true');
+      holdBtn.textContent = 'LISTENING';
+      startListening();
+    }
+    function holdEnd() {
+      if (!st.holding) return;
+      st.holding = false;
+      holdBtn.setAttribute('aria-pressed', 'false');
+      holdBtn.textContent = 'HOLD TO TALK';
+      if (!holdWasReal(st.holdAt, Date.now())) {
+        st.dropNext = true;
+        note('Held too briefly. Hold the key while you speak.');
+      }
+      if (st.recording) stopListening();
+      else st.releasedEarly = true; /* released while the microphone was still opening */
+    }
+    holdBtn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      holdStart();
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((t) => holdBtn.addEventListener(t, holdEnd));
+    holdBtn.addEventListener('keydown', (ev) => {
+      if (ev.key === ' ' && !ev.repeat) {
+        ev.preventDefault();
+        holdStart();
+      }
+    });
+    holdBtn.addEventListener('keyup', (ev) => {
+      if (ev.key === ' ') {
+        ev.preventDefault();
+        holdEnd();
+      }
+    });
+    keyEl.addEventListener('change', () => {
+      st.pttKey = pttKeyCode(keyEl.value);
+      ctx.prefs.set('pttKey', st.pttKey);
+    });
+    window.addEventListener('keydown', (ev) => {
+      if (isHoldKey(ev, st.pttKey) && !typingTarget(ev.target)) {
+        ev.preventDefault();
+        holdStart();
+      }
+    }, { signal: ctx.signal });
+    window.addEventListener('keyup', (ev) => {
+      if (ev.code === st.pttKey) holdEnd();
+    }, { signal: ctx.signal });
+    window.addEventListener('blur', holdEnd, { signal: ctx.signal });
+
     /* ---------------- one utterance ---------------- */
     async function handleUtterance(text, source) {
       const heard = String(text || '').trim();
@@ -201,10 +330,12 @@ export default {
         return;
       }
       if (ctx.signal.aborted) return;
-      const plan = planFor(heard, answer, SCREENS);
+      const plan = planFor(heard, answer, SCREENS, { spoken: source === 'spoken' });
       log.push({ at: Date.now(), source, heard, say: plan.say, tone: plan.kind === 'refuse' || plan.kind === 'unknown' ? 'warn' : 'ok', sendText: plan.kind === 'unknown' ? heard : '' });
       paintLog();
-      if (plan.kind === 'chat') {
+      if (plan.kind === 'chat' && source === 'spoken') {
+        await askAndSpeak(plan.text);
+      } else if (plan.kind === 'chat') {
         ctx.chat.send(plan.text).catch((err) => ctx.notify({ level: 'error', title: 'Could not send to the companion', detail: err && err.message }));
         await Promise.resolve();
         location.hash = '#/home';
@@ -302,12 +433,20 @@ export default {
       rec.onstop = () => {
         const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
         endRecording();
+        if (st.dropNext) {
+          st.dropNext = false;
+          return;
+        }
         transcribe(blob);
       };
       rec.start();
       st.recording = true;
       startTimer();
       paintActions();
+      if (st.releasedEarly) {
+        st.releasedEarly = false;
+        stopListening();
+      }
     }
 
     function stopListening() {
@@ -368,7 +507,10 @@ export default {
       }
       if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
     };
-    ctx.signal.addEventListener('abort', releaseCapture);
+    ctx.signal.addEventListener('abort', () => {
+      releaseCapture();
+      stopSpeaking();
+    });
     ctx.onConsoleHiding(() => {
       releaseCapture();
       endRecording();
