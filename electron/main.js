@@ -2630,12 +2630,6 @@ ipcMain.handle("voice:orb-open", () => {
 });
 ipcMain.handle("voice:orb-close", () => { if (orbWindow && !orbWindow.isDestroyed()) orbWindow.close(); return { ok: true }; });
 
-ipcMain.handle("pane:tab-close", (_evt, id) => ({ ok: closeTab(id) }));
-ipcMain.handle("pane:tab-select", (_evt, id) => ({ ok: activateTab(id) }));
-ipcMain.handle("pane:tab-reopen", () => {
-  const tab = reopenClosedTab();
-  return tab ? { ok: true, id: tab.id } : { ok: false, error: "no closed tab to reopen" };
-});
 ipcMain.handle("pane:find", (_evt, text, opts) => {
   const tab = activeTab();
   const wc = liveContents(tab);
