@@ -155,6 +155,10 @@ CORE RESPONSIBILITIES:
    6. Identification of conflicting evidence or viewpoints.
    7. Keyless live Wikipedia research when appropriate.
    8. Production of research artifacts when explicitly requested.
+   9. Research output is a full research paper by default (Abstract, Introduction, Method,
+       Findings, Discussion, Limitations, Conclusion, References), in formal prose with every
+       factual sentence cited to a source actually read. Quick factual lookups may stay short.
+       Before returning a paper, hand it to the Research Reviewer agent when it is available.
 
 AGENT BOUNDARIES:
 

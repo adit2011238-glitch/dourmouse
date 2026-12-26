@@ -38,8 +38,9 @@ from dourmouse.config import workspace_dir
 from .brief import Brief, build_brief, store_brief
 from .cards import PaperCard, make_card, store_card
 from .citations import DEFAULT_STYLE, STYLES
-from .cycle import Budget, CycleContext, CycleState, Spend, build_report, render_markdown, run_round
+from .cycle import Budget, CycleContext, CycleState, Spend, build_report, run_round
 from .library_port import get_library
+from .paper import render_paper
 from .papers import Paper, PaperClient, merge_papers, query_terms, rank_papers
 from .questions import QuestionSet, approve, derive_questions, edit
 from .reading import read_paper, store_reading
@@ -397,7 +398,7 @@ def _step_present(store: Any, job_id: str, task: dict[str, Any], meta: dict[str,
     cards = _cards(body)
     state = CycleState.from_dict(body.get("cycle"))
     report = build_report(qs, cards, state, style=body.get("style") or DEFAULT_STYLE, spend=_spend(body))
-    markdown = render_markdown(report)
+    markdown = render_paper(report)
     get_library().add(f"report:{job_id}", markdown, {"kind": "research_report", "job_id": job_id})
     record_question = write_record(qs, cards, state, markdown)
 
@@ -559,7 +560,7 @@ def export(job_id: str, fmt: str = "markdown", style: str | None = None) -> tupl
         return f"{stem}.json", "application/json", json.dumps(report, indent=2, ensure_ascii=False)
     if fmt != "markdown":
         raise ValueError("format must be markdown or json")
-    return f"{stem}.md", "text/markdown", render_markdown(report)
+    return f"{stem}.md", "text/markdown", render_paper(report)
 
 
 def _register() -> None:
