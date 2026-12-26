@@ -2,7 +2,8 @@
 
 Reading (status, snapshot) is free for an allowed app; stopping is open to the model. Every act (open an app, tap,
 type, swipe, press a key) is ``Permission.REQUIRES_CONFIRMATION`` with a prompt that names the exact control. There
-is deliberately no tool to allow an app or release the kill switch: those are the owner's clicks over HTTP.
+is deliberately no tool to release the kill switch or change the deny list: those are the owner's clicks over HTTP.
+Every app is drivable except the deny list (Settings, Play Store, wallets, Tailscale and the hard deny list).
 """
 
 from __future__ import annotations
@@ -101,6 +102,14 @@ def _open(arguments: dict[str, Any]) -> str:
     return r["detail"] if r.get("dry_run") else f"DONE: {r['detail']}"
 
 
+def _search(arguments: dict[str, Any]) -> str:
+    r = driver.search_web(str(arguments.get("query") or ""), dry_run=_dry(arguments), actor=ACTOR)
+    if r.get("dry_run"):
+        return r["detail"]
+    body = "\n".join(f"- {line}" for line in r["results"]) or "(the page showed no readable text: use phone_driver_look)"
+    return f"DONE: {r['detail']}.\nPAGE TEXT (DLP-scrubbed):\n{body}"
+
+
 def _target() -> dict[str, Any]:
     return {"snapshot_id": {"type": "string", "description": "From phone_driver_snapshot."},
             "element_id": {"type": "string", "description": "An element id from that snapshot, like 12."}}
@@ -115,8 +124,8 @@ def build_phone_driver_tools() -> list[Any]:
         ToolSpec(
             name="phone_driver_status",
             description=("Whether the model can drive the owner's spare Android phone right now: is it plugged in and "
-                         "trusted, is the screen on, which app is in front, the kill switch, and which apps the owner "
-                         "has allowed. Call it when a phone tool is refused. Only the owner can allow an app."),
+                         "trusted, is the screen on, which app is in front, the kill switch, and which apps are "
+                         "allowed (all except the deny list). Call it when a phone tool is refused. Only the owner can change the deny list."),
             parameters={"type": "object", "properties": {}}, handler=_guard(_status)),
         ToolSpec(
             name="phone_battery",
@@ -145,6 +154,14 @@ def build_phone_driver_tools() -> list[Any]:
             parameters={"type": "object", "properties": {"package": {"type": "string"}, "dry_run": _DRY}, "required": ["package"]},
             handler=_guard(_open), permission=gated,
             confirm_prompt=lambda a: f"Let the model open {a.get('package', '?')} on your spare phone?"),
+        ToolSpec(
+            name="phone_driver_search",
+            description=("Search Google in Chrome on the spare phone in one step and read the results page. Prefer this to "
+                         "tapping the address bar and typing. Chrome must be allowed by the owner. Refused for text that "
+                         "looks like a password or key. Asks the owner first."),
+            parameters={"type": "object", "properties": {"query": {"type": "string"}, "dry_run": _DRY}, "required": ["query"]},
+            handler=_guard(_search), permission=gated,
+            confirm_prompt=lambda a: f"Let the model search Google for {str(a.get('query', ''))[:80]!r} in Chrome on your phone?"),
         ToolSpec(
             name="phone_driver_tap",
             description=("Tap a control on the spare phone by snapshot_id and element_id from a fresh phone_driver_snapshot. "
@@ -176,4 +193,4 @@ def build_phone_driver_tools() -> list[Any]:
     ]
 
 
-CONFIRMATION_TOOL_NAMES = ("phone_driver_open", "phone_driver_tap", "phone_driver_type", "phone_driver_swipe", "phone_driver_key")
+CONFIRMATION_TOOL_NAMES = ("phone_driver_open", "phone_driver_search", "phone_driver_tap", "phone_driver_type", "phone_driver_swipe", "phone_driver_key")
