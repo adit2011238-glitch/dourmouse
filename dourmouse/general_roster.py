@@ -916,6 +916,18 @@ def _open_browser_pane_tool(arguments: dict[str, Any]) -> str:
     return f"OPENED BROWSER PANE: {url} (visible to the user now, embedded in the app)."
 
 
+def _library_find_tool(arguments: dict[str, Any]) -> str:
+    from dourmouse.dell_library import find_tool
+
+    return find_tool(arguments)
+
+
+def _library_play_tool(arguments: dict[str, Any]) -> str:
+    from dourmouse.dell_library import play_tool
+
+    return play_tool(arguments)
+
+
 def _bookmark_add_tool(arguments: dict[str, Any]) -> str:
     from dourmouse.bookmark_tools import bookmark_add_tool
 
@@ -6032,6 +6044,33 @@ def build_general_registry() -> DispatchRegistry:
             "use a password in that window; if the page asks the owner to sign in, call dourmouse_chrome_open and ask "
             "them to sign in in that window.",
             [
+                ToolSpec(
+                    name="library_find",
+                    description=(
+                        "Look up a film, show, song or audiobook title on the Dell media server (Jellyfin). Returns the "
+                        "real matching titles, or says plainly that none match."
+                    ),
+                    parameters={
+                        "type": "object",
+                        "properties": {"query": {"type": "string", "description": "title, e.g. Night of the Living Dead"}},
+                        "required": ["query"],
+                    },
+                    handler=_library_find_tool,
+                ),
+                ToolSpec(
+                    name="library_play",
+                    description=(
+                        "Play a film, show or song from the Dell media server (Jellyfin) inside Dourmouse: finds it "
+                        "and opens the player. Use for 'play X', 'put on X', 'watch X'. If no title matches it says so "
+                        "and opens nothing: say that in one short sentence and offer the closest names."
+                    ),
+                    parameters={
+                        "type": "object",
+                        "properties": {"title": {"type": "string", "description": "the title to play"}},
+                        "required": ["title"],
+                    },
+                    handler=_library_play_tool,
+                ),
                 ToolSpec(
                     name="open_browser_pane",
                     description=(

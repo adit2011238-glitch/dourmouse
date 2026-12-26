@@ -135,7 +135,15 @@ export function holdWasReal(startedAt, endedAt) {
 /* What to say aloud for a finished turn, or ''. Only a finished reply is spoken; an error or a stop is not. */
 export function speakableReply(turn) {
   if (!turn || turn.status !== 'done') return '';
-  return String(turn.reply || '').trim().slice(0, MAX_SPEAK_CHARS);
+  return stripInternals(turn.reply).slice(0, MAX_SPEAK_CHARS);
+}
+
+/* Notes the app adds for itself ("[DOURMOUSE: ...]", "[PLAN CHECKPOINT] ...") are never shown or spoken here. */
+export function stripInternals(text) {
+  return String(text || '')
+    .replace(/\s*\[DOURMOUSE:[\s\S]*?\](?=\s*(?:\n|$))/g, '')
+    .replace(/\s*\[PLAN CHECKPOINT\][\s\S]*?(?=\n\s*\n|$)/g, '')
+    .trim();
 }
 
 /* The spoken-turn status line. */

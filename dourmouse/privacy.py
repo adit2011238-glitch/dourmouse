@@ -147,7 +147,7 @@ _T1_TOOLS = frozenset({
     "write_manifest_entry",
     "freebuff_status", "freebuff_projects", "freebuff_threads", "freebuff_skills", "freebuff_changes",
     "compute_job_status", "compute_jobs", "compute_environment",
-    "open_browser_pane", "browser_open", "browser_pane_show", "browser_pane_hide", "browser_signin",
+    "open_browser_pane", "library_find", "library_play", "browser_open", "browser_pane_show", "browser_pane_hide", "browser_signin",
     "browser_creds_list", "browser_creds_store", "browser_creds_forget",
     "remember", "write_note", "draft_message", "send_draft", "send_message", "read_agent_inbox",
     "drive_search", "gmail_send", "gmail_archive", "gmail_trash", "gmail_bulk_trash", "gmail_untrash",

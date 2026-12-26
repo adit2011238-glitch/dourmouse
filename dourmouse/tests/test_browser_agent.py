@@ -33,6 +33,8 @@ def _free_local_port() -> int:
 
 _BROWSER_TOOLS = {
     "open_browser_pane",
+    "library_find",
+    "library_play",
     "bookmark_add",
     "bookmark_list",
     "bookmark_open",
