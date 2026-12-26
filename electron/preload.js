@@ -70,6 +70,16 @@ contextBridge.exposeInMainWorld("dourmouseShell", {
     orbOpen: () => ipcRenderer.invoke("voice:orb-open"),
     orbClose: () => ipcRenderer.invoke("voice:orb-close"),
   },
+  appview: {
+    info: () => ipcRenderer.invoke("appview:info"),
+    popout: (req) => ipcRenderer.invoke("appview:popout", req),
+    closePopout: (key) => ipcRenderer.invoke("appview:popout-close", key),
+    onPopoutClosed: (cb) => {
+      const h = (_evt, key) => cb(key);
+      ipcRenderer.on("appview:popout-closed", h);
+      return () => ipcRenderer.removeListener("appview:popout-closed", h);
+    },
+  },
   webapps: {
     list: () => ipcRenderer.invoke("webapp:list"),
     open: (req) => ipcRenderer.invoke("webapp:open", req),

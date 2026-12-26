@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>App</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1c1c1e; color: #f2f2f7; font: 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+  #host { position: fixed; inset: 0; }
+  .av-stage { width: 100%; height: 100%; outline: none; }
+  .av-stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #msg { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 12px; background: rgba(0,0,0,.6); display: none; }
+</style>
+<div id="host"></div>
+<div id="msg" role="status"></div>
+<script type="module">
+  import { createApi } from '../core/api.js';
+  import { mountStage } from './stage.js';
+  const q = new URLSearchParams(location.search);
+  const pid = Number(q.get('pid'));
+  document.title = q.get('title') || 'App';
+  const msg = document.getElementById('msg');
+  const show = (t) => { msg.textContent = t; msg.style.display = t ? 'block' : 'none'; };
+  const stage = mountStage(document.getElementById('host'), {
+    api: createApi(), pid,
+    onNote: show,
+    onGone: (t) => { show(t + '. Close this window.'); },
+  });
+  stage.focus();
+</script>
