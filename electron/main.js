@@ -2553,6 +2553,31 @@ ipcMain.handle("pane:tab-new", (_evt, url, opts) => {
 });
 ipcMain.handle("pane:tab-close", (_evt, id) => ({ ok: closeTab(id) }));
 ipcMain.handle("pane:tab-select", (_evt, id) => ({ ok: activateTab(id) }));
+// A tab in a window of its own: same profile and cookie jar, no preload, only a real http(s) page.
+const tabWindows = new Set();
+ipcMain.handle("pane:tab-window", (_evt, id) => {
+  const tab = tabs.get(Number(id));
+  const wc = tab && liveContents(tab);
+  const url = wc ? wc.getURL() : "";
+  if (!policy.paneUrlAllowed(url)) return { ok: false, error: "only a real http(s) page opens in its own window" };
+  if (tabWindows.size >= 8) return { ok: false, error: "at most 8 extra windows" };
+  const win = new BrowserWindow({ width: 1100, height: 780, title: wc.getTitle() || "Dourmouse Browser", webPreferences: TAB_WEB_PREFERENCES });
+  tabWindows.add(win);
+  win.on("closed", () => tabWindows.delete(win));
+  win.webContents.on("page-title-updated", (_e, title) => win.setTitle(title));
+  win.webContents.setWindowOpenHandler(({ url: next }) => {
+    if (policy.paneUrlAllowed(next)) win.loadURL(next);
+    return { action: "deny" };
+  });
+  win.loadURL(url);
+  closeTab(tab.id);
+  return { ok: true };
+});
+ipcMain.handle("pane:fullscreen", (_evt, on) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: "no window" };
+  mainWindow.setFullScreen(on === true);
+  return { ok: true, fullscreen: mainWindow.isFullScreen() };
+});
 ipcMain.handle("pane:tab-reopen", () => {
   const tab = reopenClosedTab();
   return tab ? { ok: true, id: tab.id } : { ok: false, error: "no closed tab to reopen" };

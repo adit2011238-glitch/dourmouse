@@ -207,8 +207,8 @@ R.route = resolveRoute('#/library').id; R.routeOld = resolveRoute('#/comms').id;
         assert out["places"] == ["Home", "Projects", "Office", "Research", "Library", "Browser", "Security", "Settings"]
         assert sorted(out["views"]) == sorted(out["screens"]) and len(out["views"]) == len(set(out["views"]))
         assert out["labels"] == []
-        assert out["office"] == "Office" and out["lib"] == "WIKI"
-        assert out["route"] == "WIKI" and out["routeOld"] == "COMMS"  # old routes keep working
+        assert out["office"] == "Office" and out["lib"] == "DELL"
+        assert out["route"] == "DELL" and out["routeOld"] == "COMMS"  # old routes keep working
 
     def test_pins_are_cleaned_before_they_are_kept(self, tmp_path):
         out = run(tmp_path, """

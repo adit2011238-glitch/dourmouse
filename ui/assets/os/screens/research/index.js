@@ -64,7 +64,7 @@ export default {
     const graphEl = $('rsGraph');
     const claimsEl = $('rsClaims');
     const guard = () => ctx.signal.aborted;
-    mountBrowserPanel($('rsBrowser'), ctx);
+    const browser = mountBrowserPanel($('rsBrowser'), ctx);
     const jobs = mountJobsPanel($('rsJobs'), $('rsJob'), confirmEl, ctx);
 
     /* ---------------- stage bar ---------------- */
@@ -271,7 +271,7 @@ export default {
           paintClaims();
         });
         wrap.append(row);
-        if (open) wrap.append(SourceWidget(c, { openExternal: (u) => ctx.host.openExternal(u) }));
+        if (open) wrap.append(SourceWidget(c, { openExternal: (u) => browser.open(u) }));
       });
       if (d.claims.length > CLAIM_SHOW) wrap.append(el('div', 'muted', 'Showing ' + CLAIM_SHOW + ' of ' + d.claims.length + ' claims.'));
       if (d.contradictions && d.contradictions.length) {

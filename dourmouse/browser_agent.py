@@ -2116,7 +2116,12 @@ def browser_open(arguments: dict[str, Any]) -> str:
     url = (arguments.get("url") or "").strip()
     if not url:
         return "ERROR: browser_open requires a url."
-    signed_in = bool(arguments.get("signed_in"))
+    signed_in = arguments.get("signed_in")
+    if signed_in is None:  # not said: the signed-in Chrome whenever the owner has it connected
+        from dourmouse import chrome_profile
+
+        signed_in = chrome_profile.live_port() is not None
+    signed_in = bool(signed_in)
     _select_engine(signed_in)
     if signed_in:
         url = google_docs_read_address(url)

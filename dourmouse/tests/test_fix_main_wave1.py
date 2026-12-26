@@ -139,8 +139,8 @@ def test_a_pane_that_opens_over_another_screen_brings_browser_forward():
     import pathlib
 
     src = (pathlib.Path(__file__).resolve().parents[2] / "ui" / "assets" / "os" / "boot.js").read_text()
-    block = src[src.index("host.onPaneState((state) =>"):][:300]
-    assert "state.open" in block and "router.go('browser')" in block and "router.current() !== 'BROWSER'" in block
+    block = src[src.index("host.onPaneState((state) =>"):][:400]
+    assert "state.open" in block and "router.go('browser')" in block and "!['BROWSER', 'RESEARCH', 'DELL'].includes(router.current())" in block
 
 
 def test_new_research_question_goes_to_the_pipeline_agent():

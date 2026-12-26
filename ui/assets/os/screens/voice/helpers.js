@@ -1,5 +1,7 @@
 /* Pure helpers for VOICE. No DOM at import time, so node can test them. */
 
+import { isImperativeAffirm } from '../../core/chat.js';
+
 /* The parser's panel ids (voice_commands.py) mapped to the OS screens that do
    the same job. A panel with no OS screen is refused with the reason, never
    opened as something else. */
@@ -26,14 +28,21 @@ export function screenFromPhrase(text, screens) {
 
 /* What to do with the parser's answer. `answer` is the body of
    POST /api/voice/command. Returns { kind, ... } and never performs anything. */
-export function planFor(text, answer, screens = []) {
+export function planFor(text, answer, screens = [], opts = {}) {
   const raw = String(text || '').trim();
+  /* A spoken yes never approves anything: approvals are cards you tap. It is also not sent as chat, where a
+     bare "yes" or "send it" could be read as consent. */
+  if (opts.spoken && isImperativeAffirm(raw)) {
+    return { kind: 'refuse', say: 'A spoken "' + raw.slice(0, 40) + '" does not approve anything. Tap the approval card on HOME.' };
+  }
   if (!answer || !answer.recognized || !answer.command) {
     /* F7: a phrase the parser does not know is NOT sent to the model as chat (that spent
        credits on a typo). Only a plain "open <screen name>" the shell itself can do is
        carried out; everything else says so and points at HOME. */
     const target = screenFromPhrase(raw, screens);
     if (target) return { kind: 'navigate', slug: target.slug, say: 'Opening ' + target.label + '.' };
+    /* Push-to-talk: what you said is a request for the companion, the same as typing it on HOME. */
+    if (opts.spoken && raw) return { kind: 'chat', text: raw, spoken: true, say: 'Asking the companion: "' + raw.slice(0, 80) + '".' };
     return { kind: 'unknown', say: 'Not a command I understand: "' + raw.slice(0, 80) + '". Nothing was sent. Say one of the commands listed above, or press SEND TO HOME to ask the companion.' };
   }
   const c = answer.command;
@@ -88,3 +97,51 @@ export function stripDataUrl(url) {
 
 export const MAX_RECORD_S = 30;
 export const LOG_CAP = 30;
+
+/* ---------------- push-to-talk ---------------- */
+
+/* The global hold key. e.code names the physical key, so Right Option works whatever the layout. */
+export const PTT_KEYS = [
+  { code: 'AltRight', label: 'Right Option' },
+  { code: 'MetaRight', label: 'Right Command' },
+  { code: 'ControlRight', label: 'Right Control' },
+  { code: 'F13', label: 'F13' },
+  { code: 'F14', label: 'F14' },
+];
+export const PTT_DEFAULT_KEY = 'AltRight';
+export const MIN_HOLD_MS = 300;
+export const MAX_SPEAK_CHARS = 4000;
+
+export function pttKeyCode(saved) {
+  return PTT_KEYS.some((k) => k.code === saved) ? saved : PTT_DEFAULT_KEY;
+}
+
+/* Does this keyboard event belong to the hold key? Auto-repeat is never a new press. */
+export function isHoldKey(e, code) {
+  return Boolean(e) && e.code === code && !e.repeat;
+}
+
+/* Keys typed into a field must not start a recording. */
+export function typingTarget(t) {
+  const tag = String((t && t.tagName) || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(t && t.isContentEditable);
+}
+
+/* A hold shorter than MIN_HOLD_MS is an accidental tap: drop it, do not transcribe. */
+export function holdWasReal(startedAt, endedAt) {
+  return endedAt - startedAt >= MIN_HOLD_MS;
+}
+
+/* What to say aloud for a finished turn, or ''. Only a finished reply is spoken; an error or a stop is not. */
+export function speakableReply(turn) {
+  if (!turn || turn.status !== 'done') return '';
+  return String(turn.reply || '').trim().slice(0, MAX_SPEAK_CHARS);
+}
+
+/* The spoken-turn status line. */
+export function turnNote(turn) {
+  if (!turn) return '';
+  if (turn.status === 'waiting') return 'Waiting for your approval. Tap the card on HOME: a spoken yes does not count.';
+  if (turn.status === 'thinking' || turn.status === 'generating' || turn.status === 'working') return 'The companion is working on it.';
+  return '';
+}

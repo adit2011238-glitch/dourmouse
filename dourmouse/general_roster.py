@@ -6112,7 +6112,7 @@ def build_general_registry() -> DispatchRegistry:
                         "type": "object",
                         "properties": {
                             "url": {"type": "string"},
-                            "signed_in": {"type": "boolean", "description": "Open it in the signed-in Dourmouse Chrome instead of the pane."},
+                            "signed_in": {"type": "boolean", "description": "Open it in the signed-in Dourmouse Chrome instead of the pane. Leave out to use it whenever it is connected."},
                         },
                         "required": ["url"],
                     },

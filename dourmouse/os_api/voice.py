@@ -83,3 +83,27 @@ def transcribe(req: Request) -> tuple[int, dict[str, Any]]:
     except ValueError as exc:
         raise ApiError(400, str(exc)) from None
     return 200, {"ok": True, "text": text, "heard_speech": bool(text)}
+
+
+MAX_SPEAK_CHARS = 4000
+
+
+@route("POST", "/api/os/voice/speak")
+def speak(req: Request) -> tuple[int, dict[str, Any]]:
+    """Local text to speech for a spoken reply. The text travels in the body, never in a URL. The Mac's own
+    ``say`` is preferred, Piper is used when ``say`` is not there; markdown is stripped before either hears it."""
+    body = req.body if isinstance(req.body, dict) else {}
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise ApiError(400, "text is required")
+    if len(text) > MAX_SPEAK_CHARS:
+        text = text[:MAX_SPEAK_CHARS]
+    from dourmouse.voice import VoiceNotConfiguredError, text_to_speech, tts_engine
+
+    try:
+        wav = text_to_speech(text, prefer="say")
+    except VoiceNotConfiguredError as exc:
+        raise ApiError(503, f"NOT CONFIGURED: {exc}") from None
+    except ValueError as exc:
+        raise ApiError(400, str(exc)) from None
+    return 200, {"ok": True, "engine": tts_engine("say"), "mime": "audio/wav", "audio_b64": base64.b64encode(wav).decode("ascii")}
