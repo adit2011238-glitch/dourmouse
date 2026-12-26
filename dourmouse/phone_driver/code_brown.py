@@ -32,9 +32,17 @@ _TRIGGER = re.compile(r"^[\s\"'“”‘’]*code\s+brown[\s.!?,;:…\"'“”�
 _LOCK = threading.Lock()
 
 
+# Home chat prefixes "(Use the OnePlus for this.) " when a phone target is
+# picked (see ui/assets/os/screens/iphone/index.js). Strip it before matching.
+_TARGET_HINT = re.compile(r"^\s*\(Use the (?:Mac|OnePlus|Both) for this\.\)\s*", re.IGNORECASE)
+
+
 def is_code_brown(text: Any) -> bool:
-    """True only when the whole message is the phrase "code brown"."""
-    return isinstance(text, str) and bool(_TRIGGER.match(text))
+    """True only when the whole message is the phrase "code brown"
+    (a leading Home-chat target hint is ignored)."""
+    if not isinstance(text, str):
+        return False
+    return bool(_TRIGGER.match(_TARGET_HINT.sub("", text, count=1)))
 
 
 def _python() -> str:
