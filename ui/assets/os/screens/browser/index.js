@@ -777,6 +777,15 @@ export default {
       }
       pick.addEventListener('click', () => selectTab(t.id));
       holder.append(pick);
+      /* Chrome's tear-off: drag a tab out of the strip and it becomes a window of its own, where it is dropped. */
+      if (pane && t.id > 0 && typeof pane.tabWindow === 'function' && t.url) {
+        pick.draggable = true;
+        pick.addEventListener('dragend', (e) => {
+          const strip = holder.parentElement ? holder.parentElement.getBoundingClientRect() : null;
+          const outside = !strip || e.clientY < strip.top - 24 || e.clientY > strip.bottom + 24 || e.clientX < strip.left - 24 || e.clientX > strip.right + 24;
+          if (outside) safe(pane.tabWindow(t.id, { x: e.screenX, y: e.screenY }));
+        });
+      }
       if (pane && t.id > 0) {
         const x = el('button', 'cb-x');
         x.type = 'button';

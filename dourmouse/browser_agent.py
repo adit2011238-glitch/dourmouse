@@ -2131,8 +2131,14 @@ def browser_open(arguments: dict[str, Any]) -> str:
             "Local files, chrome:// and javascript: are never navigated to."
         )
 
+    new_tab = bool(arguments.get("new_tab"))
+
     async def _go():
+        global _PAGE
         page = await _ensure_browser(allow_own=True)
+        if new_tab:  # a real new tab beside the others (Chrome's own model), which then becomes the current page
+            page = await page.context.new_page()
+            _PAGE = page
         async with _acting(page, "open"):
             try:
                 await page.goto(url, timeout=30_000, wait_until="domcontentloaded")

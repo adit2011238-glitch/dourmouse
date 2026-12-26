@@ -322,7 +322,7 @@ class TestPlainRepliesAreNotFalseAlarmsB006B013:
             _FakeResponse(_FakeMessage(content="I cannot open that file from here.")),
         ])
         report = run_dispatch("ping_a now then ping_b later", _registry_with_two_agents(), client=client)
-        assert "not executed" not in report["final_text"].lower()
+        assert "not run with tools" not in report["final_text"].lower()
         assert "DOURMOUSE:" not in report["final_text"]
 
     def test_a_claimed_save_with_no_tool_call_is_still_flagged(self):
@@ -331,7 +331,7 @@ class TestPlainRepliesAreNotFalseAlarmsB006B013:
             _FakeResponse(_FakeMessage(content="Saved to outlook_brief.txt. " * 8)),
         ])
         report = run_dispatch("ping_a now then ping_b later", _registry_with_two_agents(), client=client)
-        assert "not executed" in report["final_text"].lower()
+        assert "not run with tools" in report["final_text"].lower()
 
     def test_the_claim_check_reads_completion_wording_only(self):
         assert dispatch._claims_finished_work("I sent the email and saved a copy")
