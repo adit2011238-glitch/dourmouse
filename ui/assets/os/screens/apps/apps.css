@@ -18,7 +18,7 @@
 [data-screen="APPS"] .apps-perm-h { display: flex; align-items: center; gap: 8px; color: var(--dm-fg); font-size: var(--dm-text-base); }
 [data-screen="APPS"] .apps-perm .apps-btns { margin-top: auto; padding-top: 8px; }
 [data-screen="APPS"] .apps-pane-note { margin-top: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dm-active) 35%, transparent); background: color-mix(in srgb, var(--dm-active) 8%, transparent); font-size: var(--dm-text-xs); overflow-wrap: anywhere; }
-[data-screen="APPS"] .apps-pane-note[hidden] { display: none; }
+[data-screen="APPS"] .apps-pane-note[hidden], [data-screen="APPS"] .apps-pane-note:empty { display: none; }
 /* the shared dim token is about 2:1 on this background; informational text on this screen uses the body color */
 [data-screen="APPS"] .muted, [data-screen="APPS"] .st .st-d { color: var(--dm-fg-body); }
 [data-screen="APPS"] .lbl, [data-screen="APPS"] .st { color: var(--dm-fg-body); }
