@@ -55,3 +55,10 @@ def test_search_falls_back_to_keywords(tmp_path):
 
     assert embed.index_wiki(store, none)["ok"] is False
     assert embed.search(store, "tax", 3, none)[0]["mode"] == "keyword"
+
+
+def test_default_mask_also_hides_emails_phones_cards_and_keys():
+    mask = gemini_embed.default_mask()
+    out = mask("mail priya@x.com call +44 7700 900123 card 4111 1111 1111 1111 key sk-ant-abcdefghijklmnop1234567890")
+    for leaked in ("priya@x.com", "7700 900123", "4111", "sk-ant-"):
+        assert leaked not in out

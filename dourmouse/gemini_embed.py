@@ -9,6 +9,7 @@ caller gets ``None``, so recall falls back to keyword search. Never raises.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -36,6 +37,11 @@ class _Placeholders:
         return self._seen[key]
 
 
+_API_KEY_LIKE = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})")
+
+
 def default_mask() -> Callable[[str], str] | None:
     """The name masker, or None when it is not available (then nothing is sent)."""
     try:
@@ -43,7 +49,18 @@ def default_mask() -> Callable[[str], str] | None:
     except ImportError:
         return None
     mapping = _Placeholders()
-    return lambda text: mask_names(text, mapping, tier="T1")[0]
+    try:
+        from dourmouse.local_masker import Masker
+
+        patterns = Masker()  # emails, phones, card numbers, IBANs, IPs and secrets: names alone are not enough
+    except ImportError:
+        return None  # no pattern masker: send nothing rather than send emails and card numbers
+
+    def mask(text: str) -> str:
+        text = _API_KEY_LIKE.sub("[SECRET]", patterns.mask(text))
+        return mask_names(text, mapping, tier="T1")[0]
+
+    return mask
 
 
 def _post(url: str, body: dict[str, Any], key: str) -> dict[str, Any]:
