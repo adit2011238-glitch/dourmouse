@@ -88,6 +88,7 @@ def test_route_only_opens_apps_the_scan_lists(monkeypatch):
 
 def test_pid_by_path_reads_the_process_table_not_the_cached_workspace_list(monkeypatch):
     import subprocess
+
     from dourmouse import appview
 
     table = "  101 /usr/bin/other\n  4242 /System/Applications/Notes.app/Contents/MacOS/Notes -flag\n"

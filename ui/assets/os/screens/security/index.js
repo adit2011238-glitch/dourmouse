@@ -273,7 +273,15 @@ export default {
     function paintFindings() {
       const d = st.dash;
       const fs = findings(d);
-      findLbl.textContent = d.scanned && fs.length ? 'Findings (' + fs.length + ')' : 'Findings';
+      /* The same finding seen several times (one app listening on three ports) is one row with a count. */
+      const seen = new Map();
+      for (const f of fs) {
+        const key = f.title + '|' + f.severity;
+        const hit = seen.get(key);
+        if (hit) hit.count += 1; else seen.set(key, Object.assign({}, f, { count: 1 }));
+      }
+      const groups = Array.from(seen.values());
+      findLbl.textContent = d.scanned && fs.length ? 'Findings (' + groups.length + ')' : 'Findings';
       if (!d.scanned) {
         states.empty(findEl, 'No scan has finished yet.', { hint: 'Findings appear after the first scan. This is not an all-clear.' });
         return;
@@ -284,11 +292,11 @@ export default {
       }
       findEl.dataset.state = 'populated';
       const order = { high: 0, med: 1, low: 2 };
-      const sorted = fs.slice().sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
+      const sorted = groups.slice().sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
       setHtml(findEl, html`${sorted.map((f) => html`
         <div class="sec-row sec-find" data-fp="${f.fingerprint}">
           <span class="sec-dot" data-tone="${SEV_TAG[f.severity] || ''}" aria-hidden="true"></span>
-          <span class="sec-rt"><span>${f.title}</span><span class="sec-rs">${SEV_WORD[f.severity] || f.severity}${f.is_new ? ', new' : ''}</span></span>
+          <span class="sec-rt"><span>${f.title}${f.count > 1 ? ' (x' + f.count + ')' : ''}</span><span class="sec-rs">${SEV_WORD[f.severity] || f.severity}${f.is_new ? ', new' : ''}</span></span>
           <span class="os-row-actions"><button type="button" class="os-btn" data-remediate="${f.fingerprint}" aria-expanded="${String(st.open === f.fingerprint)}" data-spec="Shows what the sentry suggests. Nothing is applied. You can hand the finding to Home, where any change goes through the human approval gate.">Review</button></span>
         </div>
         ${st.open === f.fingerprint ? html`<div class="sec-fix" data-fix="${f.fingerprint}">

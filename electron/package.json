@@ -36,6 +36,7 @@
       "appmenu.js",
       "ask.js",
       "webapps.js",
+      "appview.js",
       "content/**",
       "resources/icon.png",
       "package.json"

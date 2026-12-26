@@ -435,7 +435,7 @@ def _kokoro_sidecar_speak(text: str, python: str) -> bytes:
         if proc is None or proc.poll() is not None:
             proc = subprocess.Popen(  # noqa: S603 - our own worker in our own venv
                 [python, worker], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                text=True, bufsize=1)
+                text=True, encoding="utf-8", bufsize=1)
             first = proc.stdout.readline() if proc.stdout else ""
             try:
                 ok = bool(json.loads(first).get("ok"))

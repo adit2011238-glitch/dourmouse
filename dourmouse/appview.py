@@ -221,7 +221,7 @@ def pid_by_path(path: str) -> int | None:
         return None
     root = path.rstrip("/") + "/Contents/MacOS/"
     try:
-        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     for line in out.splitlines():
