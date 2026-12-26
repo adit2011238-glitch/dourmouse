@@ -169,6 +169,9 @@ def _session(port: int, target: str | None) -> tuple["_Session", list[dict[str, 
     """The session for ``target`` (default: the front-most tab), reconnecting when the tab or port changed."""
     global _SESSION
     tabs = pages(port)
+    if not tabs:  # a Chrome with no window open: open a blank tab instead of showing an error
+        _http(port, "/json/new?about:blank", "PUT")
+        tabs = pages(port)
     if not tabs:
         raise ApiError(409, "The Dourmouse Chrome has no tab open.")
     wanted = target if target and any(t["id"] == target for t in tabs) else tabs[0]["id"]

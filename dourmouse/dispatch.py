@@ -1885,6 +1885,9 @@ def _scoped_tool_specs(
     return out
 
 
+#: The one-line note under an answer whose plan steps ran without their tool. The attention queue looks for it too.
+PLAN_NOTE_PREFIX = "\n\nNot run with tools: "
+
 _SYSTEM_PROMPT = (
     "You are the Dourmouse Lead Orchestrator, operating the general "
     "dispatch roster. You interpret requests and delegate to subagent tools "
@@ -6480,14 +6483,16 @@ def _run_dispatch_loop(
                     # step answered without a tool (e.g. "tell me the file
                     # path") is still flagged, but reads as an honest note
                     # rather than a failure verdict.
-                    text += "\n\n[DOURMOUSE: plan step(s) not executed via tools — " + "; ".join(
-                        f"STEP {s['n']}/{len(plan)} ({s['subagent']}): {s['task']}"
-                        for s in missing
-                    ) + "]"
+                    # Shown to the owner as one plain line. It is never written back into the model's history
+                    # (below), or the model reads its own note as injected text and answers about that instead.
+                    history_text = text
+                    text += PLAN_NOTE_PREFIX + "; ".join(
+                        f"step {s['n']} of {len(plan)}: {s['task']}" for s in missing
+                    ) + "."
                     if transcript and transcript[-1].get("type") == "assistant_text":
                         transcript[-1]["text"] = shown(text)
                     if messages and messages[-1].get("role") == "assistant":
-                        messages[-1]["content"] = text
+                        messages[-1]["content"] = history_text
             # 2026-12-15: "already done" with no tool run this turn. A follow-up like "look them up again" was
             # answered "that's already done" from memory of an earlier turn, and nothing was re-checked.
             if tools_used == 0 and bool(scoped_tools) and _claims_already_done(text) and "[DOURMOUSE: no tool ran" not in text:

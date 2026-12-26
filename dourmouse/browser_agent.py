@@ -2131,8 +2131,24 @@ def browser_open(arguments: dict[str, Any]) -> str:
             "Local files, chrome:// and javascript: are never navigated to."
         )
 
+    new_tab = bool(arguments.get("new_tab"))
+    display = str(arguments.get("display") or "").strip()
+    if arguments.get("window") or display:  # its own window, on a chosen display, through the Electron shell
+        configured = _electron_pane_configured()
+        if configured is None:
+            return "REFUSED: opening a page in its own window needs the Dourmouse desktop window, which is not running here."
+        status, answer = _pane_bridge_json(configured[1], "/window", {
+            "url": url, "display": display or "main", "fullscreen": bool(arguments.get("fullscreen"))})
+        if status != 200 or not answer.get("ok"):
+            return "ERROR: the window did not open: " + str(answer.get("error") or status)
+        return f"OPENED {url} in its own window" + (f" on the {display} display." if display else ".")
+
     async def _go():
+        global _PAGE
         page = await _ensure_browser(allow_own=True)
+        if new_tab:  # a real new tab beside the others (Chrome's own model), which then becomes the current page
+            page = await page.context.new_page()
+            _PAGE = page
         async with _acting(page, "open"):
             try:
                 await page.goto(url, timeout=30_000, wait_until="domcontentloaded")
@@ -2163,6 +2179,9 @@ def browser_open(arguments: dict[str, Any]) -> str:
 _SHOW_LOCK: "asyncio.Lock | None" = None
 
 
+RESEARCH_MIRRORS_INTO_BROWSER_PANE = False
+
+
 def show_source_in_pane(url: str) -> bool:
     """Let the owner WATCH a page a research tool just read: load it in the shared Electron pane tab.
 
@@ -2172,6 +2191,10 @@ def show_source_in_pane(url: str) -> bool:
     caller has already read the page through the SSRF-guarded fetch, so only public http(s) addresses
     arrive here; an address on this machine is refused again anyway. Returns whether a load was queued."""
     global _SHOW_LOCK
+    # Research and Browser are separate browsers: research never drives the Browser screen's pane tab.
+    # Sources the owner opens from Research load in the Research screen's own isolated tab instead.
+    if not RESEARCH_MIRRORS_INTO_BROWSER_PANE:
+        return False
     url = (url or "").strip()
     if not _is_http_url(url) or _electron_pane_configured() is None or _SIGNED_IN:
         return False

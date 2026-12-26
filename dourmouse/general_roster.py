@@ -6152,6 +6152,10 @@ def build_general_registry() -> DispatchRegistry:
                         "properties": {
                             "url": {"type": "string"},
                             "signed_in": {"type": "boolean", "description": "Open it in the signed-in Dourmouse Chrome instead of the pane. Leave out to use it whenever it is connected."},
+                            "window": {"type": "boolean", "description": "Open it in a window of its own (like dragging a tab out of Chrome)."},
+                            "display": {"type": "string", "description": "Which monitor the window opens on: other (the one without the Dourmouse window), primary (the laptop screen), main, or a number from 1. Implies window."},
+                            "fullscreen": {"type": "boolean", "description": "With window: make that window full screen."},
+                            "new_tab": {"type": "boolean", "description": "Open it in a NEW tab beside the current ones instead of replacing the current page. Use it whenever the owner says new tab, another tab or separate tab."},
                         },
                         "required": ["url"],
                     },

@@ -72,3 +72,27 @@ def test_new_tab_uses_put_because_chrome_refuses_get(monkeypatch):
     monkeypatch.setattr(m, "_http", lambda port, path, method="GET": seen.append((path, method)) or {})
     assert m.send_input({"kind": "tab", "action": "new"}) == {"ok": True}
     assert seen == [("/json/new?about:blank", "PUT")]
+
+
+def test_a_chrome_with_no_tab_gets_one_instead_of_an_error(monkeypatch):
+    from dourmouse.os_api import chrome_mirror as m
+
+    shown = [[], [{"id": "T1", "type": "page", "url": "about:blank", "title": ""}]]
+    made = []
+    monkeypatch.setattr(m, "pages", lambda port: shown.pop(0) if len(shown) > 1 else shown[0])
+    monkeypatch.setattr(m, "_http", lambda port, path, method="GET": made.append((path, method)) or {})
+    monkeypatch.setattr(m, "_Session", lambda port, target: type("S", (), {"port": port, "target": target, "close": lambda self: None})())
+    monkeypatch.setattr(m, "_SESSION", None)
+    _sess, tabs = m._session(1234, None)
+    assert made == [("/json/new?about:blank", "PUT")] and tabs[0]["id"] == "T1"
+
+
+def test_browser_open_in_its_own_window_asks_the_shell_for_the_display(monkeypatch):
+    from dourmouse import browser_agent as b
+
+    sent = []
+    monkeypatch.setattr(b, "_electron_pane_configured", lambda: (1, 2))
+    monkeypatch.setattr(b, "_pane_bridge_json", lambda port, path, body: sent.append((port, path, body)) or (200, {"ok": True}))
+    out = b.browser_open({"url": "https://example.com", "display": "other", "signed_in": False})
+    assert sent == [(2, "/window", {"url": "https://example.com", "display": "other", "fullscreen": False})]
+    assert out.startswith("OPENED") and "other" in out

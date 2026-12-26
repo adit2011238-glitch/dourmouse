@@ -2231,8 +2231,8 @@ class TestPlanCheckpoint:
         reminders = [e for e in report["transcript"] if e["type"] == "plan_reminder"]
         assert len(reminders) == 1
         assert "giving up now" in report["final_text"]
-        assert "not executed" in report["final_text"].lower()
-        assert "STEP 2/2" in report["final_text"]
+        assert "not run with tools" in report["final_text"].lower()
+        assert "step 2 of 2" in report["final_text"]
 
     def test_ignored_checkpoint_caveats_claimed_success(self):
         """Live bug: the model CLAIMED "saved to outlook_brief.txt" with zero
@@ -2253,12 +2253,12 @@ class TestPlanCheckpoint:
         reminders = [e for e in report["transcript"] if e["type"] == "plan_reminder"]
         assert len(reminders) == 1
         final = report["final_text"]
-        assert "not executed" in final.lower()
-        assert "STEP 2/2" in final
+        assert "not run with tools" in final.lower()
+        assert "step 2 of 2" in final
         # The transcript's final assistant_text entry carries the same caveat
         # (UI feed honest), not just the returned final_text.
         texts = [e for e in report["transcript"] if e["type"] == "assistant_text"]
-        assert "not executed" in texts[-1]["text"].lower()
+        assert "not run with tools" in texts[-1]["text"].lower()
 
     def test_completed_plan_gets_no_reminder(self):
         client = FakeClient([
@@ -2331,7 +2331,7 @@ class TestPlanCheckpoint:
         report = run_dispatch("ping_a now then ping_b later", r, client=client)
         reminders = [e for e in report["transcript"] if e["type"] == "plan_reminder"]
         assert reminders == [], f"step 2 was delegated, not skipped: {reminders}"
-        assert "not executed" not in report["final_text"].lower()
+        assert "not run with tools" not in report["final_text"].lower()
         assert report["final_text"] == "both steps done"
 
 

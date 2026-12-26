@@ -100,7 +100,7 @@ contextBridge.exposeInMainWorld("dourmouseShell", {
     newTab: (url, opts) => ipcRenderer.invoke("pane:tab-new", url, opts),
     closeTab: (id) => ipcRenderer.invoke("pane:tab-close", id),
     selectTab: (id) => ipcRenderer.invoke("pane:tab-select", id),
-    tabWindow: (id) => ipcRenderer.invoke("pane:tab-window", id),
+    tabWindow: (id, at) => ipcRenderer.invoke("pane:tab-window", id, at),
     fullscreen: (on) => ipcRenderer.invoke("pane:fullscreen", on === true),
     reopenTab: () => ipcRenderer.invoke("pane:tab-reopen"),
     find: (text, opts) => ipcRenderer.invoke("pane:find", text, opts),

@@ -49,7 +49,14 @@ class TestEveryTabIsBuiltTheSameSafeWay:
     def test_there_is_one_shared_profile_and_every_view_uses_it(self):
         assert MAIN_CODE.count('"persist:dourmouse-browser"') == 1
         assert MAIN_CODE.count("new BrowserView(") == 2  # the first tab and every later one
-        assert MAIN_CODE.count("new BrowserView({ webPreferences: TAB_WEB_PREFERENCES })") == 2
+        assert MAIN_CODE.count("new BrowserView({ webPreferences: TAB_WEB_PREFERENCES })") == 1  # the first tab
+        # later tabs use `prefs`, which is TAB_WEB_PREFERENCES or the same with only the Research partition swapped in
+        assert "new BrowserView({ webPreferences: prefs })" in MAIN_CODE
+
+    def test_a_page_can_open_in_its_own_window_on_a_chosen_display_and_drag_back(self):
+        assert 'route === "/window"' in MAIN_CODE and 'route === "/main/move"' in MAIN_CODE
+        assert "function pickDisplay" in MAIN_CODE and 'win.on("moved"' in MAIN_CODE  # drag back over the tab strip
+        assert "webPreferences: TAB_WEB_PREFERENCES })" in MAIN_CODE.split("function openPopout")[1]  # same safe profile
 
     def test_the_web_preferences_have_no_preload_and_keep_isolation(self):
         prefs = re.search(r"const TAB_WEB_PREFERENCES = (\{[^}]*\});", MAIN_CODE).group(1)
