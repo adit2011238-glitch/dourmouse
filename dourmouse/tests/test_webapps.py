@@ -47,3 +47,10 @@ def test_host_allowlist():
     assert run("w.hostAllowed('spotify','https://open.spotify.com/x')")
     assert not run("w.hostAllowed('spotify','http://open.spotify.com/')")
     assert not run("w.hostAllowed('spotify','https://evilspotify.com/')")
+
+
+def test_voice_plan_puts_main_on_monitor_and_orb_on_laptop():
+    p = run(f"w.planVoice({json.dumps(D)},9)")
+    assert p["orb"] == 7 and p["main"] == 9
+    one = run(f"w.planVoice({json.dumps(D[:1])},7)")
+    assert one["orb"] == 7 and one["main"] is None

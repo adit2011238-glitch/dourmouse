@@ -39,3 +39,8 @@ pyrnnoise==0.4.3
 # dependency of other packages but never explicitly declared anywhere —
 # pinned here now that a REAL, direct import depends on it.
 scipy==1.18.1
+# Kokoro-82M local voice (dourmouse/voice.py): best quality for its size, near
+# real time on Apple silicon. Optional: without it TTS falls back to piper,
+# then the Mac built-in 'say'. Needs espeak-ng for non-dictionary words
+# (brew install espeak-ng).
+kokoro==0.9.4

@@ -72,4 +72,14 @@ function planOpen(req, displays, primary) {
   return { ok: true, target, url: app.url, display: d.id, bounds: windowBounds(d.workArea) };
 }
 
-module.exports = { APPS, WIDTH, HEIGHT, listApps, hostAllowed, pickDisplay, windowBounds, planOpen };
+// Voice mode with two screens: the main Dourmouse window goes to the external monitor and the orb fills the
+// Mac's own screen. With one screen, the orb fills it and the main window stays where it is (main: null).
+function planVoice(displays, primary) {
+  const list = Array.isArray(displays) ? displays : [];
+  const laptop = pickDisplay(list, primary, "laptop");
+  const ext = list.find((d) => !d.internal);
+  if (!laptop) return null;
+  return { orb: laptop.id, orbBounds: laptop.bounds || laptop.workArea, main: ext && ext.id !== laptop.id ? ext.id : null, mainBounds: ext ? ext.workArea : null };
+}
+
+module.exports = { planVoice, APPS, WIDTH, HEIGHT, listApps, hostAllowed, pickDisplay, windowBounds, planOpen };

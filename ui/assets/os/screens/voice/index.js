@@ -48,6 +48,18 @@ export default {
         <div id="voiLog" class="voi-log" data-region></div></div>
       <div class="card" style="margin-top:12px"><div class="lbl">Wakeword</div><div id="voiWake" data-region></div></div>`);
     const $ = (id) => root.querySelector('#' + id);
+    /* Orb screen: Dourmouse moves to the external monitor, the orb fills the Mac's own screen. */
+    const orbCard = el('div', 'card');
+    orbCard.style.marginBottom = '12px';
+    orbCard.append(el('div', 'lbl', 'Orb screen'));
+    const orbBtn = el('button', 'os-btn', 'OPEN ORB');
+    orbBtn.type = 'button';
+    orbBtn.addEventListener('click', () => {
+      const v = window.dourmouseShell && window.dourmouseShell.voice;
+      if (v) v.orbOpen(); else window.open('/voice.html#orb', '_blank');
+    });
+    orbCard.append(orbBtn);
+    root.prepend(orbCard);
     const capEl = $('voiCap');
     const noteEl = $('voiNote');
     const cmdsEl = $('voiCmds');
