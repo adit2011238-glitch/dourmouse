@@ -49,6 +49,7 @@ from itertools import combinations
 from typing import Any
 
 from .core import Claim, Contradiction, ResearchRecord, Stage, Task, contradiction_key
+from .paper import PAPER_STYLE_PROMPT
 
 _URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
 _CLAIM_RE = re.compile(r"CLAIM:\s*(.*?)\s*PASSAGE:\s*(.*?)\s*LOCATION:\s*(.*)", re.DOTALL)
@@ -95,7 +96,8 @@ _SYNTHESIS_PROMPT = (
     "{disagreements_block}"
     "Write a real, cohesive answer. Cite each claim by its real source URL "
     "inline. If the claims do not fully answer the question, say so honestly "
-    "rather than guessing at the rest."
+    "rather than guessing at the rest.\n\n"
+    + PAPER_STYLE_PROMPT
 )
 
 _DISAGREEMENTS = (
