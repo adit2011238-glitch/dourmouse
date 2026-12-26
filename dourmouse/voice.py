@@ -34,6 +34,7 @@ startup cost stays zero even when the heavy wheels are installed.
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import shutil
@@ -118,6 +119,8 @@ def tts_engine(prefer: str | None = None) -> str:
         return "kokoro"
     except ImportError:
         pass
+    if kokoro_sidecar_python() is not None:
+        return "kokoro"
     try:
         import piper  # noqa: F401
     except ImportError:
@@ -404,6 +407,57 @@ def kokoro_voice() -> str:
     return (os.environ.get(_KOKORO_VOICE_ENV, "") or "").strip() or "af_heart"
 
 
+_KOKORO_PY_ENV = "DOURMOUSE_KOKORO_PYTHON"
+_kokoro_proc: Any | None = None
+_kokoro_lock = threading.Lock()
+
+
+def kokoro_sidecar_python() -> str | None:
+    """The interpreter of the Kokoro sidecar venv, or None. Kokoro needs Python < 3.13, so on a newer app venv it
+    lives in its own venv (default ``~/Library/Application Support/Dourmouse/kokoro-venv``)."""
+    cand = (os.environ.get(_KOKORO_PY_ENV, "") or "").strip()
+    if not cand:
+        cand = str(Path.home() / "Library" / "Application Support" / "Dourmouse" / "kokoro-venv" / "bin" / "python")
+    py = Path(cand)
+    if not py.is_file() or not os.access(py, os.X_OK):
+        return None
+    site = list(py.parent.parent.glob("lib/python*/site-packages/kokoro"))
+    return str(py) if site else None
+
+
+def _kokoro_sidecar_speak(text: str, python: str) -> bytes:
+    global _kokoro_proc
+    import base64
+
+    worker = str(Path(__file__).with_name("kokoro_worker.py"))
+    with _kokoro_lock:
+        proc = _kokoro_proc
+        if proc is None or proc.poll() is not None:
+            proc = subprocess.Popen(  # noqa: S603 - our own worker in our own venv
+                [python, worker], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                text=True, bufsize=1)
+            first = proc.stdout.readline() if proc.stdout else ""
+            try:
+                ok = bool(json.loads(first).get("ok"))
+            except ValueError:
+                ok = False
+            if not ok:
+                proc.kill()
+                raise VoiceNotConfiguredError("kokoro sidecar failed to start (is espeak-ng installed?)")
+            _kokoro_proc = proc
+        try:
+            proc.stdin.write(json.dumps({"text": text, "voice": kokoro_voice()}) + "\n")
+            proc.stdin.flush()
+            reply = json.loads(proc.stdout.readline() or "{}")
+        except (OSError, ValueError) as exc:
+            proc.kill()
+            _kokoro_proc = None
+            raise VoiceNotConfiguredError(f"kokoro sidecar failed: {exc}") from exc
+    if not reply.get("ok"):
+        raise VoiceNotConfiguredError(f"kokoro failed: {reply.get('error', 'no answer')}")
+    return base64.b64decode(reply["wav"])
+
+
 def _kokoro_speak(text: str) -> bytes:
     """Kokoro-82M (local, 24 kHz) TTS -> 16-bit mono WAV bytes."""
     global _kokoro_pipeline
@@ -411,6 +465,9 @@ def _kokoro_speak(text: str) -> bytes:
         import numpy as np
         from kokoro import KPipeline  # type: ignore[import-not-found]
     except ImportError as exc:
+        sidecar = kokoro_sidecar_python()
+        if sidecar is not None:
+            return _kokoro_sidecar_speak(text, sidecar)
         raise VoiceNotConfiguredError(
             "kokoro is not installed — run: pip install -r requirements-voice.txt"
         ) from exc
