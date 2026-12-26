@@ -2557,13 +2557,15 @@ ipcMain.handle("pane:tab-close", (_evt, id) => ({ ok: closeTab(id) }));
 ipcMain.handle("pane:tab-select", (_evt, id) => ({ ok: activateTab(id) }));
 // A tab in a window of its own: same profile and cookie jar, no preload, only a real http(s) page.
 const tabWindows = new Set();
-ipcMain.handle("pane:tab-window", (_evt, id) => {
+ipcMain.handle("pane:tab-window", (_evt, id, at) => {
   const tab = tabs.get(Number(id));
   const wc = tab && liveContents(tab);
   const url = wc ? wc.getURL() : "";
   if (!policy.paneUrlAllowed(url)) return { ok: false, error: "only a real http(s) page opens in its own window" };
   if (tabWindows.size >= 8) return { ok: false, error: "at most 8 extra windows" };
-  const win = new BrowserWindow({ width: 1100, height: 780, title: wc.getTitle() || "Dourmouse Browser", webPreferences: TAB_WEB_PREFERENCES });
+  // Dropped where the owner let go (screen coordinates), so it lands on that monitor.
+  const spot = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: Math.round(at.x - 550), y: Math.round(Math.max(at.y - 20, 0)) } : {};
+  const win = new BrowserWindow({ ...spot, width: 1100, height: 780, title: wc.getTitle() || "Dourmouse Browser", webPreferences: TAB_WEB_PREFERENCES });
   tabWindows.add(win);
   win.on("closed", () => tabWindows.delete(win));
   win.webContents.on("page-title-updated", (_e, title) => win.setTitle(title));

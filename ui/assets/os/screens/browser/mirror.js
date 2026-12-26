@@ -43,6 +43,7 @@ export const panels = {
 
     const status = el('div', 'bw-mirror-status');
     const tabsEl = el('div', 'bw-mirror-tabs');
+    tabsEl.style.cssText = 'display:flex;gap:2px;overflow-x:auto;';
     const addr = el('input', 'bw-search');
     addr.type = 'text';
     addr.placeholder = 'Address';
@@ -57,16 +58,19 @@ export const panels = {
     stage.append(img);
 
     const nav = (action) => send({ kind: 'nav', action });
-    const back = button('Back', () => nav('back'), 'Goes back one page in the signed-in Chrome.');
-    const fwd = button('Forward', () => nav('forward'), 'Goes forward one page in the signed-in Chrome.');
-    const reload = button('Reload', () => nav('reload'), 'Reloads the page in the signed-in Chrome.');
-    const newTab = button('New tab', () => tabAct({ action: 'new' }), 'Opens a new tab in the signed-in Chrome.');
+    const back = button('‹', () => nav('back'), 'Goes back one page in the signed-in Chrome.');
+    const fwd = button('›', () => nav('forward'), 'Goes forward one page in the signed-in Chrome.');
+    const reload = button('↻', () => nav('reload'), 'Reloads the page in the signed-in Chrome.');
+    const newTab = button('+', () => tabAct({ action: 'new' }), 'Opens a new tab in the signed-in Chrome.');
     const bar = el('div', 'bw-mirror-bar');
     bar.style.cssText = 'display:flex;gap:8px;align-items:center;';
     bar.append(back, fwd, reload, addr, newTab);
 
     root.style.cssText += ';display:flex;flex-direction:column;height:100%;';
-    root.replaceChildren(head('Signed-in Chrome', close), bar, tabsEl, status, stage);
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Back to the page');
+    bar.append(close);
+    root.replaceChildren(bar, tabsEl, status, stage);
 
     function say(text) {
       status.textContent = text || '';

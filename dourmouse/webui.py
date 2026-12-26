@@ -1151,7 +1151,7 @@ class AttentionQueue:
                     screen,
                     final_text,
                 )
-            elif "[DOURMOUSE: plan step(s) not executed via tools" in final_text:
+            elif "[DOURMOUSE: plan step(s) not executed via tools" in final_text or "Not run with tools: " in final_text:
                 self._add(
                     "incomplete_plan",
                     "A plan step was claimed done without ever calling its tool",
