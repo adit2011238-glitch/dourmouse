@@ -38,6 +38,7 @@ const drmLib = require("./drm");
 const appearanceLib = require("./appearance");
 const appMenuLib = require("./appmenu");
 const askLib = require("./ask");
+const webappsLib = require("./webapps");
 
 // An isolated copy (a test run, a second profile) can keep every file the shell
 // writes (window state, the browser profile, history, bookmarks, downloads list)
@@ -2551,6 +2552,31 @@ ipcMain.handle("pane:tab-reopen", () => {
   const tab = reopenClosedTab();
   return tab ? { ok: true, id: tab.id } : { ok: false, error: "no closed tab to reopen" };
 });
+// ---- Apps pane: embedded web apps (Spotify) in the pane or in their own window on a chosen display ----
+const webappWindows = new Map(); // `${appId}:${displayId}` -> BrowserWindow
+function displayList() {
+  return screen.getAllDisplays().map((d) => ({ id: d.id, internal: Boolean(d.internal), workArea: d.workArea, label: d.label || "" }));
+}
+ipcMain.handle("webapp:list", () => ({ apps: webappsLib.listApps(), displays: displayList().map((d) => ({ id: d.id, internal: d.internal, label: d.label })) }));
+ipcMain.handle("webapp:open", (_evt, req) => {
+  const plan = webappsLib.planOpen(req || {}, displayList(), screen.getPrimaryDisplay().id);
+  if (!plan.ok) return plan;
+  if (plan.target === "pane") {
+    const tab = openTab(plan.url, {});
+    return tab ? { ok: true, target: "pane", id: tab.id } : { ok: false, error: "could not open a tab" };
+  }
+  const key = `${req.id}:${plan.display}`;
+  const old = webappWindows.get(key);
+  if (old && !old.isDestroyed()) { old.setBounds(plan.bounds); old.show(); old.focus(); return { ok: true, target: "window", display: plan.display }; }
+  const win = new BrowserWindow({ ...plan.bounds, title: webappsLib.APPS[req.id].name, webPreferences: { partition: "persist:dourmouse-webapps", contextIsolation: true, sandbox: true } });
+  win.webContents.setWindowOpenHandler(({ url }) => (webappsLib.hostAllowed(req.id, url) ? { action: "allow" } : { action: "deny" }));
+  win.webContents.on("will-navigate", (e, url) => { if (!webappsLib.hostAllowed(req.id, url)) e.preventDefault(); });
+  win.loadURL(plan.url);
+  webappWindows.set(key, win);
+  win.on("closed", () => webappWindows.delete(key));
+  return { ok: true, target: "window", display: plan.display };
+});
+
 ipcMain.handle("pane:find", (_evt, text, opts) => {
   const tab = activeTab();
   const wc = liveContents(tab);
