@@ -2557,25 +2557,60 @@ ipcMain.handle("pane:tab-close", (_evt, id) => ({ ok: closeTab(id) }));
 ipcMain.handle("pane:tab-select", (_evt, id) => ({ ok: activateTab(id) }));
 // A tab in a window of its own: same profile and cookie jar, no preload, only a real http(s) page.
 const tabWindows = new Set();
-ipcMain.handle("pane:tab-window", (_evt, id, at) => {
-  const tab = tabs.get(Number(id));
-  const wc = tab && liveContents(tab);
-  const url = wc ? wc.getURL() : "";
+
+// "primary", "other" (a display that does not hold the Dourmouse window), "main", or a 1-based number.
+function pickDisplay(which) {
+  const all = screen.getAllDisplays();
+  const here = mainWindow && !mainWindow.isDestroyed() ? screen.getDisplayMatching(mainWindow.getBounds()) : screen.getPrimaryDisplay();
+  const w = String(which === undefined || which === null ? "" : which).toLowerCase();
+  if (w === "primary" || w === "laptop" || w === "builtin") return all.find((d) => d.id === screen.getPrimaryDisplay().id) || all[0];
+  if (w === "other" || w === "external" || w === "monitor" || w === "second") return all.find((d) => d.id !== here.id) || here;
+  if (/^\d+$/.test(w) && all[Number(w) - 1]) return all[Number(w) - 1];
+  return here;
+}
+
+function openPopout(url, title, { at, display, fullscreen } = {}) {
   if (!policy.paneUrlAllowed(url)) return { ok: false, error: "only a real http(s) page opens in its own window" };
   if (tabWindows.size >= 8) return { ok: false, error: "at most 8 extra windows" };
-  // Dropped where the owner let go (screen coordinates), so it lands on that monitor.
-  const spot = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: Math.round(at.x - 550), y: Math.round(Math.max(at.y - 20, 0)) } : {};
-  const win = new BrowserWindow({ ...spot, width: 1100, height: 780, title: wc.getTitle() || "Dourmouse Browser", webPreferences: TAB_WEB_PREFERENCES });
+  let spot = {};
+  if (display !== undefined && display !== null && display !== "") {
+    const wa = pickDisplay(display).workArea;
+    spot = { x: wa.x + Math.round((wa.width - 1100) / 2), y: wa.y + Math.round((wa.height - 780) / 2) };
+  } else if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) {
+    spot = { x: Math.round(at.x - 550), y: Math.round(Math.max(at.y - 20, 0)) }; // where the owner let go
+  }
+  const win = new BrowserWindow({ ...spot, width: 1100, height: 780, title: title || "Dourmouse Browser", webPreferences: TAB_WEB_PREFERENCES });
   tabWindows.add(win);
   win.on("closed", () => tabWindows.delete(win));
-  win.webContents.on("page-title-updated", (_e, title) => win.setTitle(title));
+  win.webContents.on("page-title-updated", (_e, t) => win.setTitle(t));
   win.webContents.setWindowOpenHandler(({ url: next }) => {
     if (policy.paneUrlAllowed(next)) win.loadURL(next);
     return { action: "deny" };
   });
+  // Chrome's drag-back: let go of the window over the Dourmouse tab strip and it becomes a tab again.
+  win.on("moved", () => {
+    if (!mainWindow || mainWindow.isDestroyed() || win.isDestroyed()) return;
+    const p = screen.getCursorScreenPoint();
+    const b = mainWindow.getBounds();
+    if (p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + 96) {
+      const back = win.webContents.getURL();
+      if (policy.paneUrlAllowed(back)) {
+        openTab(back);
+        win.close();
+      }
+    }
+  });
   win.loadURL(url);
-  closeTab(tab.id);
+  if (fullscreen === true) win.setFullScreen(true);
   return { ok: true };
+}
+
+ipcMain.handle("pane:tab-window", (_evt, id, at) => {
+  const tab = tabs.get(Number(id));
+  const wc = tab && liveContents(tab);
+  const r = openPopout(wc ? wc.getURL() : "", wc ? wc.getTitle() : "", { at });
+  if (r.ok) closeTab(tab.id);
+  return r;
 });
 ipcMain.handle("pane:fullscreen", (_evt, on) => {
   if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: "no window" };
@@ -3547,6 +3582,22 @@ function startPaneBridge() {
         if (!tab) { respond(409, { ok: false, error: `at most ${MAX_TABS} tabs` }); return; }
         if (!paneVisible && obj.background !== true) showPane();
         respond(200, { ok: true, id: tab.id });
+      });
+    } else if (isPost && route === "/window") {
+      // A page in a window of its own, on a chosen display (the AI's "open it on the other monitor").
+      withBody((obj) => {
+        const r = openPopout(String(obj.url || ""), "", { display: obj.display === undefined ? "main" : obj.display, fullscreen: obj.fullscreen === true });
+        respond(r.ok ? 200 : 400, r);
+      });
+    } else if (isPost && route === "/main/move") {
+      // Move the Dourmouse window itself to a display, optionally full screen.
+      withBody((obj) => {
+        if (!mainWindow || mainWindow.isDestroyed()) { respond(409, { ok: false, error: "no window" }); return; }
+        const wa = pickDisplay(obj.display).workArea;
+        if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+        mainWindow.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
+        if (obj.fullscreen === true) mainWindow.setFullScreen(true);
+        respond(200, { ok: true });
       });
     } else if (isPost && route === "/tabs/close") {
       withBody((obj) => {
