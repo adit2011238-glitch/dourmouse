@@ -1688,6 +1688,8 @@ class DispatchRegistry:
 #: registry, so the tools stay owned by the browser and system agents.
 SHARED_DESK_TOOLS: tuple[str, ...] = (
     "open_browser_pane",
+    "library_find",
+    "library_play",
     "browser_open",
     "bookmark_add",
     "bookmark_list",
@@ -5158,6 +5160,9 @@ def run_dispatch_messages(
             if depth == 0:
                 # R5-9: what Private mode or a NEVER no longer allows leaves the history first.
                 privacy.scrub_history(messages, private=_turn.private)
+                from dourmouse.internal_notes import scrub_history_notes
+
+                scrub_history_notes(messages)
                 _first_new = len(messages)
             report = _run_dispatch_loop(messages, registry, max_turns, ctx)
             if depth == 0:

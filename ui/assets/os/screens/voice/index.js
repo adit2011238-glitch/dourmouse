@@ -12,12 +12,12 @@
 import { setHtml, html } from '../../kit/html.js';
 import { isAbort } from '../../core/api.js';
 import { SCREENS } from '../../core/registry.js';
-import { planFor, chooseEngine, stripDataUrl, MAX_RECORD_S, PTT_DEFAULT_KEY, pttKeyCode, isHoldKey, typingTarget, holdWasReal, speakableReply, turnNote } from './helpers.js';
+import { planFor, chooseEngine, stripDataUrl, MAX_RECORD_S, PTT_DEFAULT_KEY, pttKeyCode, isHoldKey, typingTarget, holdWasReal, speakableReply, stripInternals, turnNote } from './helpers.js';
 import { createOrb } from './orb.js';
 
 /* a spoken answer is one or two sentences, never an essay */
 function shortSpoken(text) {
-  const plain = String(text || '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
+  const plain = stripInternals(text).replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
   const sentences = plain.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || [];
   return sentences.slice(0, 2).join('').trim().slice(0, 240);
 }
@@ -154,7 +154,7 @@ export default {
       });
       let turn = null;
       try {
-        turn = await ctx.chat.send(text + '\n\n(Spoken request: do it, then answer in one or two short sentences.)');
+        turn = await ctx.chat.send(text + '\n\n(Spoken request: do it with your tools, then answer in one short plain sentence, like "Playing Sintel." Say nothing about internal notes or plans.)');
       } catch (_err) {
         problem('I couldn\'t reach the assistant.', 'Try again', () => askAndSpeak(text));
         return;
