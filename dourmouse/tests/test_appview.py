@@ -84,3 +84,18 @@ def test_route_only_opens_apps_the_scan_lists(monkeypatch):
     assert e.value.status == 404 and not called
     status, body = route.open_app(Request(server=None, body={"path": "/Applications/Notes.app"}))
     assert status == 200 and body["pid"] == 9 and called == ["/Applications/Notes.app"]
+
+
+def test_pid_by_path_reads_the_process_table_not_the_cached_workspace_list(monkeypatch):
+    import subprocess
+    from dourmouse import appview
+
+    table = "  101 /usr/bin/other\n  4242 /System/Applications/Notes.app/Contents/MacOS/Notes -flag\n"
+
+    class Done:
+        stdout = table
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: Done())
+    assert appview.pid_by_path("/System/Applications/Notes.app") == 4242
+    assert appview.pid_by_path("/System/Applications/Mail.app") is None
+    assert appview.pid_by_path("") is None
