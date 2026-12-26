@@ -38,6 +38,7 @@ const drmLib = require("./drm");
 const appearanceLib = require("./appearance");
 const appMenuLib = require("./appmenu");
 const askLib = require("./ask");
+const webappsLib = require("./webapps");
 
 // An isolated copy (a test run, a second profile) can keep every file the shell
 // writes (window state, the browser profile, history, bookmarks, downloads list)
@@ -2547,10 +2548,60 @@ ipcMain.handle("pane:tab-new", (_evt, url) => {
 });
 ipcMain.handle("pane:tab-close", (_evt, id) => ({ ok: closeTab(id) }));
 ipcMain.handle("pane:tab-select", (_evt, id) => ({ ok: activateTab(id) }));
+// A tab in a window of its own: same profile and cookie jar, no preload, only a real http(s) page.
+const tabWindows = new Set();
+ipcMain.handle("pane:tab-window", (_evt, id) => {
+  const tab = tabs.get(Number(id));
+  const wc = tab && liveContents(tab);
+  const url = wc ? wc.getURL() : "";
+  if (!policy.paneUrlAllowed(url)) return { ok: false, error: "only a real http(s) page opens in its own window" };
+  if (tabWindows.size >= 8) return { ok: false, error: "at most 8 extra windows" };
+  const win = new BrowserWindow({ width: 1100, height: 780, title: wc.getTitle() || "Dourmouse Browser", webPreferences: TAB_WEB_PREFERENCES });
+  tabWindows.add(win);
+  win.on("closed", () => tabWindows.delete(win));
+  win.webContents.on("page-title-updated", (_e, title) => win.setTitle(title));
+  win.webContents.setWindowOpenHandler(({ url: next }) => {
+    if (policy.paneUrlAllowed(next)) win.loadURL(next);
+    return { action: "deny" };
+  });
+  win.loadURL(url);
+  closeTab(tab.id);
+  return { ok: true };
+});
+ipcMain.handle("pane:fullscreen", (_evt, on) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: "no window" };
+  mainWindow.setFullScreen(on === true);
+  return { ok: true, fullscreen: mainWindow.isFullScreen() };
+});
 ipcMain.handle("pane:tab-reopen", () => {
   const tab = reopenClosedTab();
   return tab ? { ok: true, id: tab.id } : { ok: false, error: "no closed tab to reopen" };
 });
+// ---- Apps pane: embedded web apps (Spotify) in the pane or in their own window on a chosen display ----
+const webappWindows = new Map(); // `${appId}:${displayId}` -> BrowserWindow
+function displayList() {
+  return screen.getAllDisplays().map((d) => ({ id: d.id, internal: Boolean(d.internal), workArea: d.workArea, label: d.label || "" }));
+}
+ipcMain.handle("webapp:list", () => ({ apps: webappsLib.listApps(), displays: displayList().map((d) => ({ id: d.id, internal: d.internal, label: d.label })) }));
+ipcMain.handle("webapp:open", (_evt, req) => {
+  const plan = webappsLib.planOpen(req || {}, displayList(), screen.getPrimaryDisplay().id);
+  if (!plan.ok) return plan;
+  if (plan.target === "pane") {
+    const tab = openTab(plan.url, {});
+    return tab ? { ok: true, target: "pane", id: tab.id } : { ok: false, error: "could not open a tab" };
+  }
+  const key = `${req.id}:${plan.display}`;
+  const old = webappWindows.get(key);
+  if (old && !old.isDestroyed()) { old.setBounds(plan.bounds); old.show(); old.focus(); return { ok: true, target: "window", display: plan.display }; }
+  const win = new BrowserWindow({ ...plan.bounds, title: webappsLib.APPS[req.id].name, webPreferences: { partition: "persist:dourmouse-webapps", contextIsolation: true, sandbox: true } });
+  win.webContents.setWindowOpenHandler(({ url }) => (webappsLib.hostAllowed(req.id, url) ? { action: "allow" } : { action: "deny" }));
+  win.webContents.on("will-navigate", (e, url) => { if (!webappsLib.hostAllowed(req.id, url)) e.preventDefault(); });
+  win.loadURL(plan.url);
+  webappWindows.set(key, win);
+  win.on("closed", () => webappWindows.delete(key));
+  return { ok: true, target: "window", display: plan.display };
+});
+
 ipcMain.handle("pane:find", (_evt, text, opts) => {
   const tab = activeTab();
   const wc = liveContents(tab);

@@ -1053,6 +1053,19 @@ def _focus_routing_directive(focus_agent: str) -> str:
     to reach a DIFFERENT agent (finding #189). Without naming the peer tools
     here, a model that follows "never another subagent's tools" to the letter
     would refuse to ask another agent even though the tool is on its list."""
+    if focus_agent == "browser":
+        # The Browser page's own chat: the owner has the same reach in the browser that the agent has. Naming the
+        # tools stops a model from reading the shared-desk list as "display and media tools only".
+        return (
+            "[ROUTING DIRECTIVE] This is the Browser page. You have the FULL browser toolset and no restriction on "
+            "what you may do in the browser, with the same access the owner has: browser_open, browser_snapshot "
+            "(read the page), browser_extract, browser_click, browser_fill, browser_fill_form, browser_type, "
+            "browser_press, browser_select, browser_submit, browser_wait, browser_back, browser_screenshot, "
+            "browser_media, browser_signin, open_browser_pane and the tab tools. Read the page with browser_snapshot "
+            "or browser_extract before saying you cannot see it, and use the signed-in Chrome when it is connected. "
+            "Actions that send, post, pay or change an account still ask the owner first. You may also use "
+            "open_file_preview, player_* and the peer tools ask_agent and list_agents."
+        )
     return (
         f"[ROUTING DIRECTIVE] You may ONLY use the '{focus_agent}' subagent's tools for this, "
         "never another subagent's tools, except the shared desk tools (open_browser_pane, "

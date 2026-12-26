@@ -78,3 +78,38 @@ def test_transcribe_returns_text_from_the_speech_engine(server, monkeypatch):
     assert d == {"ok": True, "text": "open mail", "heard_speech": True}
     d = call(server, "POST", "/api/os/voice/transcribe", {"audio_b64": base64.b64encode(b"other").decode()})[1]
     assert d["heard_speech"] is False
+
+
+def test_speak_refuses_honestly_when_voice_is_off(server):
+    status, d = call(server, "POST", "/api/os/voice/speak", {"text": "hello"})
+    assert status == 503 and "NOT CONFIGURED" in d["error"]
+
+
+def test_speak_validates_input_and_returns_wav_from_the_local_engine(server, monkeypatch):
+    import dourmouse.voice as voice
+
+    assert call(server, "POST", "/api/os/voice/speak", {})[0] == 400
+    assert call(server, "POST", "/api/os/voice/speak", {"text": "   "})[0] == 400
+    seen = {}
+
+    def fake(text, prefer=None):
+        seen["text"], seen["prefer"] = text, prefer
+        return b"RIFFwav"
+
+    monkeypatch.setattr(voice, "text_to_speech", fake)
+    monkeypatch.setattr(voice, "tts_engine", lambda prefer=None: "say")
+    status, d = call(server, "POST", "/api/os/voice/speak", {"text": "**Done.** Sent."})
+    assert status == 200 and d["engine"] == "say" and d["mime"] == "audio/wav"
+    assert base64.b64decode(d["audio_b64"]) == b"RIFFwav" and seen["prefer"] == "say"
+
+
+def test_say_is_preferred_over_piper_only_when_asked(monkeypatch):
+    import sys
+    import types
+
+    import dourmouse.voice as voice
+
+    monkeypatch.setenv("DOURMOUSE_VOICE", "1")
+    monkeypatch.setitem(sys.modules, "piper", types.ModuleType("piper"))
+    monkeypatch.setattr(voice.shutil, "which", lambda name: "/usr/bin/say")
+    assert voice.tts_engine() == "piper" and voice.tts_engine("say") == "say"

@@ -61,3 +61,14 @@ def test_frame_route_refuses_when_chrome_has_no_control_port(monkeypatch):
     with pytest.raises(ApiError) as e:
         cm.frame()
     assert e.value.status == 409
+
+
+def test_new_tab_uses_put_because_chrome_refuses_get(monkeypatch):
+    """Chrome 111+ answers /json/new only to PUT; a GET got 405 and the new tab never opened."""
+    from dourmouse.os_api import chrome_mirror as m
+
+    seen = []
+    monkeypatch.setattr(m, "_port", lambda: 1234)
+    monkeypatch.setattr(m, "_http", lambda port, path, method="GET": seen.append((path, method)) or {})
+    assert m.send_input({"kind": "tab", "action": "new"}) == {"ok": True}
+    assert seen == [("/json/new?about:blank", "PUT")]

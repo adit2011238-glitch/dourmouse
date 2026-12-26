@@ -112,8 +112,8 @@ class TestSource:
         src = self._src()["index.js"]
         assert "SEND TO HOME" in src and "sendText: plan.kind === 'unknown' ? heard : ''" in src
         assert "async function sendToHome(r)" in src
-        # the only chat.send calls: the parser's own search or email plans, and the chip
-        assert src.count("ctx.chat.send(") == 2
+        # the only chat.send calls: the parser's own search or email plans, the chip, and a SPOKEN turn
+        assert src.count("ctx.chat.send(") == 3
 
     def test_every_utterance_goes_through_the_servers_parser(self):
         text = self._src()["index.js"]
@@ -128,3 +128,59 @@ class TestSource:
     def test_every_control_has_a_spec_sentence(self):
         text = self._src()["index.js"]
         assert text.count("data-spec=") >= 2 and "spec: 'Starts capture" in text
+
+
+class TestPushToTalk:
+    def test_a_spoken_unknown_phrase_goes_to_chat_but_a_typed_one_still_does_not(self, tmp_path):
+        out = node(tmp_path, """
+const none = { ok: true, recognized: false };
+R.spoken = h.planFor('what is on my calendar', none, [], { spoken: true });
+R.typed = h.planFor('what is on my calendar', none, []);
+R.nav = h.planFor('open goals', none, [{ id: 'GOALS', slug: 'goals' }], { spoken: true });
+""")
+        assert out["spoken"]["kind"] == "chat" and out["spoken"]["text"] == "what is on my calendar"
+        assert out["typed"]["kind"] == "unknown" and "text" not in out["typed"]
+        assert out["nav"]["kind"] == "navigate"
+
+    def test_a_spoken_yes_never_approves_or_reaches_chat(self, tmp_path):
+        out = node(tmp_path, """
+R.a = ['yes', 'Send it.', 'go ahead', 'yes do it'].map((t) => h.planFor(t, { ok: true, recognized: false }, [], { spoken: true }));
+R.typed = h.planFor('yes', { ok: true, recognized: false }, []);
+""")
+        assert all(p["kind"] == "refuse" and "text" not in p and "does not approve" in p["say"] for p in out["a"])
+        assert out["typed"]["kind"] == "unknown"
+
+    def test_hold_key_rules(self, tmp_path):
+        out = node(tmp_path, """
+R.def = h.pttKeyCode(undefined); R.bad = h.pttKeyCode('KeyA'); R.ok = h.pttKeyCode('F13');
+R.press = h.isHoldKey({ code: 'AltRight', repeat: false }, 'AltRight');
+R.repeat = h.isHoldKey({ code: 'AltRight', repeat: true }, 'AltRight');
+R.other = h.isHoldKey({ code: 'AltLeft' }, 'AltRight');
+R.typing = h.typingTarget({ tagName: 'INPUT' }); R.btn = h.typingTarget({ tagName: 'BUTTON' });
+R.tap = h.holdWasReal(1000, 1100); R.hold = h.holdWasReal(1000, 1500);
+""")
+        assert out["def"] == "AltRight" and out["bad"] == "AltRight" and out["ok"] == "F13"
+        assert out["press"] is True and out["repeat"] is False and out["other"] is False
+        assert out["typing"] is True and out["btn"] is False
+        assert out["tap"] is False and out["hold"] is True
+
+    def test_only_a_finished_reply_is_spoken(self, tmp_path):
+        out = node(tmp_path, """
+R.done = h.speakableReply({ status: 'done', reply: ' Hello there ' });
+R.err = h.speakableReply({ status: 'error', reply: 'partial' });
+R.stopped = h.speakableReply({ status: 'stopped', reply: 'x' });
+R.none = h.speakableReply(null);
+R.wait = h.turnNote({ status: 'waiting' });
+""")
+        assert out["done"] == "Hello there" and out["err"] == "" and out["stopped"] == "" and out["none"] == ""
+        assert "spoken yes does not count" in out["wait"]
+
+    def test_screen_wiring(self):
+        src = {p.name: p.read_text(encoding="utf-8") for p in _DIR.rglob("*") if p.suffix == ".js"}["index.js"]
+        # hold button, Space on it, global hold key bound to the screen's own signal, release on blur
+        assert "pointerdown" in src and "ev.key === ' '" in src and "{ signal: ctx.signal }" in src
+        assert "addEventListener('blur', holdEnd" in src
+        # local speech only, reply through the server route, barge-in on every new press
+        assert "/api/os/voice/speak" in src and "stopSpeaking();\n      st.holding = true" in src
+        # transcription stays local and the existing route is the only one used
+        assert "/api/os/voice/transcribe" in src and not re.search(r"\bfetch\s*\(", src)

@@ -409,8 +409,8 @@ class TestTheModelsAreToldItIsAllowed:
     def test_the_pinned_chat_directive_names_the_peer_tools_and_keeps_the_pin(self):
         from dourmouse.webui import _focus_routing_directive
 
-        text = _focus_routing_directive("browser")
-        assert "'browser'" in text
+        text = _focus_routing_directive("reviewer")
+        assert "'reviewer'" in text
         assert "never another subagent's tools, except the shared desk tools" in text
         assert "ask_agent" in text and "list_agents" in text and "delegate_to_models" in text
         # live, finding #189: a model read "ONLY the reviewer's tools" and refused ask_agent when the
@@ -419,6 +419,15 @@ class TestTheModelsAreToldItIsAllowed:
         assert text.index("except the shared desk tools") < text.index("ask_agent") < text.index("Never ask your own agent")
         assert "Never ask your own agent" in text
         assert "\u2014" not in text  # house style: no em dash
+
+    def test_the_browser_page_chat_is_told_it_has_the_full_browser_toolset(self):
+        from dourmouse.webui import _focus_routing_directive
+
+        text = _focus_routing_directive("browser")
+        for tool in ("browser_snapshot", "browser_extract", "browser_click", "browser_type", "browser_open", "ask_agent"):
+            assert tool in text
+        assert "ONLY" not in text and "no restriction" in text
+        assert "\u2014" not in text
 
     def test_the_claude_cli_briefing_allows_handing_one_job_to_a_named_agent(self):
         from dourmouse.model_context import claude_orchestrator_preamble, reset_cache

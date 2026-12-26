@@ -76,12 +76,16 @@ def _device_wiki_scan_tool(arguments: dict[str, Any]) -> str:
         store.save_entry(summarized_entry)
         summarized += 1
 
+    from dourmouse.device_wiki.embed import index_wiki
+    indexed = index_wiki(store)
+    index_note = (f" {indexed['indexed']} embedded for search." if indexed["ok"]
+                  else f" Search index not updated: {indexed['reason']}.")
     missing = sum(1 for e in result.values() if e.status == "MISSING")
     unsummarized_remaining = sum(1 for e in result.values() if e.status == "UNSUMMARIZED")
     return (
         f"Real scan complete over {len(roots)} root(s): {len(result)} real file(s) tracked, "
         f"{summarized} newly summarized this call, {unsummarized_remaining} still unsummarized "
-        f"(honest -- not fabricated), {missing} marked missing (deleted from disk)."
+        f"(honest -- not fabricated), {missing} marked missing (deleted from disk)." + index_note
     )
 
 
@@ -110,6 +114,17 @@ def _device_wiki_get_tool(arguments: dict[str, Any]) -> str:
     if entry.status == "SUMMARIZED":
         return f"{path} [{entry.status}]: {entry.summary}"
     return f"{path} [{entry.status}]: no real summary available."
+
+
+def _device_wiki_search_tool(arguments: dict[str, Any]) -> str:
+    query = str(arguments.get("query") or "").strip()
+    if not query:
+        return "ERROR: device_wiki_search requires a non-empty 'query'."
+    from dourmouse.device_wiki.embed import search
+    hits = search(_store(), query, k=5)
+    if not hits:
+        return "No wiki entries matched -- run device_wiki_scan first, or try other words."
+    return "\n".join(f"{h['path']} ({h['mode']}, {h['score']}): {h['summary']}" for h in hits)
 
 
 def build_device_wiki_subagent() -> Subagent:
@@ -145,6 +160,12 @@ def build_device_wiki_subagent() -> Subagent:
                 description="Report real counts of SUMMARIZED/UNSUMMARIZED/MISSING files currently tracked.",
                 parameters={"type": "object", "properties": {}},
                 handler=_device_wiki_status_tool,
+            ),
+            ToolSpec(
+                name="device_wiki_search",
+                description="Find real files by meaning: top matches from the wiki summaries (semantic via masked Gemini embeddings, keyword fallback).",
+                parameters={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+                handler=_device_wiki_search_tool,
             ),
             ToolSpec(
                 name="device_wiki_get",
