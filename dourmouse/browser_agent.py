@@ -2132,6 +2132,16 @@ def browser_open(arguments: dict[str, Any]) -> str:
         )
 
     new_tab = bool(arguments.get("new_tab"))
+    display = str(arguments.get("display") or "").strip()
+    if arguments.get("window") or display:  # its own window, on a chosen display, through the Electron shell
+        configured = _electron_pane_configured()
+        if configured is None:
+            return "REFUSED: opening a page in its own window needs the Dourmouse desktop window, which is not running here."
+        status, answer = _pane_bridge_json(configured[1], "/window", {
+            "url": url, "display": display or "main", "fullscreen": bool(arguments.get("fullscreen"))})
+        if status != 200 or not answer.get("ok"):
+            return "ERROR: the window did not open: " + str(answer.get("error") or status)
+        return f"OPENED {url} in its own window" + (f" on the {display} display." if display else ".")
 
     async def _go():
         global _PAGE
