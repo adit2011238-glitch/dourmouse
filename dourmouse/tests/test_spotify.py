@@ -729,8 +729,38 @@ class TestPlayAnything:
         # The retry targeted the device explicitly via query params.
         assert calls == [("/me/player/play", {"device_id": "mac-air"})]
 
+    def test_play_launches_spotify_app_when_no_device(self, _workspace, monkeypatch):
+        """Closed desktop app = no device. play_uri opens Spotify, waits for the
+        device, then plays there (the "open Spotify and play a playlist" bug)."""
+        _set_client_id(monkeypatch)
+        ss._save_tokens(
+            {"access_token": "t", "refresh_token": "r", "expires_at": time.time() + 9999}
+        )
+        state = {"launched": 0, "plays": []}
+
+        def fake_api(method, path, params=None, body=None):
+            if path == "/tracks/abc":
+                return {}
+            if path == "/me/player/devices":
+                return {"devices": [{"id": "mac", "is_active": False}]} if state["launched"] else {"devices": []}
+            if params is None:
+                raise RuntimeError("SPOTIFY API 404: NO_ACTIVE_DEVICE")
+            state["plays"].append(params)
+            return {}
+
+        def fake_launch():
+            state["launched"] += 1
+            return True
+
+        monkeypatch.setattr(ss, "_api", fake_api)
+        monkeypatch.setattr(ss, "_launch_spotify_app", fake_launch)
+        monkeypatch.setattr(ss, "_LAUNCH_WAIT_SECONDS", 0)
+        assert "playback started" in ss.play_uri("spotify:track:abc")
+        assert state["launched"] == 1 and state["plays"] == [{"device_id": "mac"}]
+
     def test_play_no_device_keeps_honest_error(self, _workspace, monkeypatch):
         """No devices at all -> the real error surfaces, never a lie."""
+        monkeypatch.setattr(ss, "_launch_spotify_app", lambda: False)
         _set_client_id(monkeypatch)
         ss._save_tokens(
             {"access_token": "t", "refresh_token": "r", "expires_at": time.time() + 9999}

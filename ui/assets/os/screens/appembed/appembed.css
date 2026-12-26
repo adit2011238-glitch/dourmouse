@@ -1,8 +1,0 @@
-[data-screen="APPEMBED"] .ae-help { margin: 2px 0 6px; font-size: var(--dm-text-xs); overflow-wrap: anywhere; }
-[data-screen="APPEMBED"] .ae-btns { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-[data-screen="APPEMBED"] .ae-btns .os-btn[disabled] { opacity: .45; cursor: not-allowed; }
-[data-screen="APPEMBED"] .ae-note { margin-top: 6px; font-size: var(--dm-text-xs); overflow-wrap: anywhere; }
-[data-screen="APPEMBED"] .ae-gap { margin-top: 12px; }
-[data-screen="APPEMBED"] .ae-title { max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-screen="APPEMBED"] .ae-perm { margin-bottom: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dm-active) 35%, transparent); background: color-mix(in srgb, var(--dm-active) 8%, transparent); font-size: var(--dm-text-xs); }
-[data-screen="APPEMBED"] .ae-refresh { margin-top: 8px; }

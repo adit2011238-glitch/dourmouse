@@ -291,6 +291,7 @@
         </svg>
       </button>
       <div class="miclabel" id="micLabel">TAP TO COMMAND</div>
+      <button class="micbtn" id="orbBtn" title="Full-screen orb" style="width:34px;height:34px">&#9711;</button>
     </div>
   </div>
 
@@ -310,6 +311,7 @@
   </div>
 </main>
 
+<script src="voice_orb.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -361,6 +363,7 @@ async function toggleMic() {
       throw new Error('microphone not available in this browser');
     }
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (window.VoiceOrb) { VoiceOrb.setLine(''); VoiceOrb.tapStream(stream); }
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
     mediaRec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     chunks = [];
@@ -388,6 +391,7 @@ function setRec(on) {
   radar.classList.toggle('listening', on);
 }
 function setState(mode) {
+  if (window.VoiceOrb) VoiceOrb.setState(mode === 'listen' ? 'listen' : mode === 'think' ? 'think' : mode === 'speak' ? 'speak' : 'idle');
   radar.classList.toggle('listening', mode === 'listen');
   radar.classList.toggle('think', mode === 'think');
   radar.classList.toggle('speak', mode === 'speak');
@@ -422,6 +426,7 @@ async function transcribe(blob) {
     const r = await api('/api/speech', { method: 'POST', body: blob });
     const d = await r.json();
     const text = (d.text || '').trim();
+    if (window.VoiceOrb) VoiceOrb.setLine(text);
     if (!text) { addTurn('…(no speech detected)', true); setState(null); return; }
     await ask(text);
   } catch (e) {
@@ -549,6 +554,7 @@ function speak(text) {
   setState('speak');
   const url = '/api/speech?text=' + encodeURIComponent(text.slice(0, 600));
   const a = new Audio(url);
+  if (window.VoiceOrb) { VoiceOrb.setLine(text.slice(0, 200)); a.crossOrigin = 'anonymous'; VoiceOrb.tapAudio(a); }
   a.onerror = () => { setState(null); };
   a.onended = () => { setState(null); };
   a.play().catch(() => { setState(null); });
@@ -575,6 +581,10 @@ $('authBtn').addEventListener('click', () => { location.href = '/login'; });
 micBtn.addEventListener('click', toggleMic);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopRecording(); });
 loadStatus();
+if (location.hash === '#orb' && window.VoiceOrb) { VoiceOrb.open(); VoiceOrb.setLine('Tap the orb to talk'); }
+$('orbBtn').addEventListener('click', () => {
+  if (window.dourmouseShell && dourmouseShell.voice) dourmouseShell.voice.orbOpen(); else VoiceOrb.open();
+});
 </script>
 </body>
 </html>

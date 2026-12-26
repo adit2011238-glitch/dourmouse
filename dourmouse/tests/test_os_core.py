@@ -346,7 +346,6 @@ class TestRegistry:
         # The conversation held from the paired iPhone: a view in the Home place, last in the registry.
         expected.append("IPHONE")
         expected.append("DELL")
-        expected.append("APPEMBED")
         out = run(tmp_path, "R.ids = IDS; R.slugs = SCREENS.map((s) => s.slug); R.threads = THREAD_SCREENS; R.dock = DOCK.map((d) => d[0]);", self.IMPORTS)
         assert out["ids"] == expected
         assert out["slugs"] == [i.lower() for i in expected]

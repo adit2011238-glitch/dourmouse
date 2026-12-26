@@ -137,7 +137,7 @@ class TestBuildDeviceWikiSubagent:
         sub = dwt.build_device_wiki_subagent()
         assert sub.name == "device_wiki"
         assert {t.name for t in sub.tools} == {
-            "device_wiki_scan", "device_wiki_status", "device_wiki_get",
+            "device_wiki_scan", "device_wiki_status", "device_wiki_get", "device_wiki_search",
         }
 
     def test_no_tool_writes_to_a_real_file(self):

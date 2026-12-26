@@ -39,7 +39,7 @@ const appearanceLib = require("./appearance");
 const appMenuLib = require("./appmenu");
 const askLib = require("./ask");
 const webappsLib = require("./webapps");
-const appmirrorLib = require("./appmirror");
+const appviewLib = require("./appview");
 
 // An isolated copy (a test run, a second profile) can keep every file the shell
 // writes (window state, the browser profile, history, bookmarks, downloads list)
@@ -2584,39 +2584,43 @@ ipcMain.handle("pane:tab-reopen", () => {
   const tab = reopenClosedTab();
   return tab ? { ok: true, id: tab.id } : { ok: false, error: "no closed tab to reopen" };
 });
-// ---- Apps pane: mirror any Mac app window into a Dourmouse window on a chosen display ----
-const mirrorWindows = new Map(); // window source id -> BrowserWindow
-async function mirrorSources() {
-  const { desktopCapturer } = electronApi;
-  const srcs = await desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 } });
-  const own = BrowserWindow.getAllWindows().map((w) => w.getTitle());
-  return appmirrorLib.cleanSources(srcs, own);
+// ---- Apps screen: every installed Mac app, shown live inside Dourmouse; a tab can be sent to its own window on
+// the laptop screen or an external monitor. The window picture is captured by the page itself (getUserMedia on
+// the window's own source id); clicks and keys go to the app through the server (Accessibility).
+const appviewPopouts = new Map(); // key -> BrowserWindow
+function appviewDisplays() {
+  return screen.getAllDisplays().map((d) => ({ id: d.id, internal: Boolean(d.internal), workArea: d.workArea }));
 }
-ipcMain.handle("mirror:list", async () => {
-  const status = process.platform === "darwin" && systemPreferences && typeof systemPreferences.getMediaAccessStatus === "function"
-    ? systemPreferences.getMediaAccessStatus("screen") : "granted";
-  const card = appmirrorLib.permissionCard(status);
-  if (card) return { ok: true, windows: [], permission: card };
-  try { return { ok: true, windows: await mirrorSources(), permission: null }; }
-  catch (err) { return { ok: false, windows: [], error: String((err && err.message) || err) }; }
+ipcMain.handle("appview:info", (evt) => {
+  if (!consoleOnly(evt)) return null;
+  const canAsk = process.platform === "darwin" && systemPreferences && typeof systemPreferences.getMediaAccessStatus === "function";
+  return {
+    screenAccess: canAsk ? systemPreferences.getMediaAccessStatus("screen") : "granted",
+    displays: appviewDisplays().map((d) => ({ id: d.id, internal: d.internal })),
+  };
 });
-ipcMain.handle("mirror:open", async (_evt, req) => {
-  let plan;
-  try { plan = appmirrorLib.planMirror(req || {}, await mirrorSources(), screen.getAllDisplays().map((d) => ({ id: d.id, internal: Boolean(d.internal), workArea: d.workArea })), screen.getPrimaryDisplay().id); }
-  catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
+ipcMain.handle("appview:popout", (evt, req) => {
+  if (!consoleOnly(evt)) return { ok: false, error: "not allowed" };
+  const plan = appviewLib.planPopout(req || {}, appviewDisplays(), screen.getPrimaryDisplay().id);
   if (!plan.ok) return plan;
-  const old = mirrorWindows.get(plan.source.id);
+  const sender = evt.sender;
+  const old = appviewPopouts.get(plan.key);
   if (old && !old.isDestroyed()) { old.setBounds(plan.bounds); old.show(); old.focus(); return { ok: true, display: plan.display }; }
-  // Its own in-memory session: the page may only ask for the screen stream, nothing else, and it shares no cookies.
-  const mses = session.fromPartition("dourmouse-mirror");
-  mses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === "media"));
-  mses.setPermissionCheckHandler((_wc, permission) => permission === "media");
-  const win = new BrowserWindow({ ...plan.bounds, title: plan.source.title, backgroundColor: "#000000", webPreferences: { partition: "dourmouse-mirror", contextIsolation: true, sandbox: true } });
+  const win = new BrowserWindow({ ...plan.bounds, title: plan.title, backgroundColor: "#1c1c1e", webPreferences: { contextIsolation: true, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(appmirrorLib.mirrorPage(plan.source)));
-  mirrorWindows.set(plan.source.id, win);
-  win.on("closed", () => mirrorWindows.delete(plan.source.id));
-  return { ok: true, display: plan.display };
+  win.loadURL(`${BASE_URL}/assets/os/appview/popout.html?pid=${plan.pid}&title=${encodeURIComponent(plan.title)}`);
+  appviewPopouts.set(plan.key, win);
+  win.on("closed", () => {
+    appviewPopouts.delete(plan.key);
+    if (!sender.isDestroyed()) sender.send("appview:popout-closed", plan.key);
+  });
+  return { ok: true, display: plan.display, key: plan.key };
+});
+ipcMain.handle("appview:popout-close", (evt, key) => {
+  if (!consoleOnly(evt)) return false;
+  const w = appviewPopouts.get(String(key));
+  if (w && !w.isDestroyed()) w.close();
+  return true;
 });
 
 // ---- Apps pane: embedded web apps (Spotify) in the pane or in their own window on a chosen display ----
@@ -2643,6 +2647,28 @@ ipcMain.handle("webapp:open", (_evt, req) => {
   win.on("closed", () => webappWindows.delete(key));
   return { ok: true, target: "window", display: plan.display };
 });
+
+// Voice mode: main window to the external monitor, orb full screen on the Mac's own display.
+let orbWindow = null;
+ipcMain.handle("voice:orb-open", () => {
+  const ds = screen.getAllDisplays().map((d) => ({ id: d.id, internal: Boolean(d.internal), workArea: d.workArea, bounds: d.bounds }));
+  const plan = webappsLib.planVoice(ds, screen.getPrimaryDisplay().id);
+  if (!plan) return { ok: false, error: "no display found" };
+  if (plan.main !== null && mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+    mainWindow.setBounds(plan.mainBounds);
+    mainWindow.maximize();
+  }
+  if (orbWindow && !orbWindow.isDestroyed()) { orbWindow.show(); return { ok: true, dual: plan.main !== null }; }
+  orbWindow = new BrowserWindow({ ...plan.orbBounds, frame: false, backgroundColor: "#05070b", fullscreenable: true, title: "Dourmouse voice",
+    webPreferences: { preload: PRELOAD, contextIsolation: true } });
+  lockToAppOrigin(orbWindow);
+  orbWindow.loadURL(`${BASE_URL}/voice.html#orb`);
+  orbWindow.setFullScreen(true);
+  orbWindow.on("closed", () => { orbWindow = null; });
+  return { ok: true, dual: plan.main !== null };
+});
+ipcMain.handle("voice:orb-close", () => { if (orbWindow && !orbWindow.isDestroyed()) orbWindow.close(); return { ok: true }; });
 
 ipcMain.handle("pane:find", (_evt, text, opts) => {
   const tab = activeTab();

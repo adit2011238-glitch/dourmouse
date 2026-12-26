@@ -1,316 +1,294 @@
-/* APPS: which other Mac apps the model may drive, and the macOS permissions
-   Dourmouse uses. Every value is a real read of GET /api/os/apps/status and
-   GET /api/os/apps/allowed. A read that fails says so in the server's words;
-   nothing is filled in.
+/* APPS: every app installed on this Mac, shown live inside Dourmouse.
+   A grid of all apps with search. Clicking one opens it (launching it if it is closed) in its own tab, like a
+   browser tab: the live window with real clicks and keys. A tab can be sent to its own window on the laptop
+   screen or an external monitor. A switch lets the AI use that app (the Apps access screen's allow list). */
 
-   Allowing an app, removing one and resuming after a stop are owner-only
-   routes. They go through ctx.api, which carries the owner cookie, and when
-   the server answers 403 "owner only" this screen says exactly that instead of
-   pretending it worked. Allowing and resuming open a card that says what will
-   happen first; only APPROVE sends. STOP needs no card: stopping is always
-   safe, and anyone may do it.
-
-   The permissions guide opens System Settings through the host's own
-   openExternal. Today that only takes web links, so when it cannot open the
-   pane the screen says where to click instead. */
-
-import { html, setHtml } from '../../kit/html.js';
-import { states } from '../../kit/states.js';
+import { mountStage } from '../../appview/stage.js';
+import { filterApps, screenCard, isAllowed, initial } from './grid.js';
+import { paneUrl, switchView, errorText, trustView, resumePrompt, allowPrompt, GRANTS, grantFor } from './helpers.js';
 import { confirmHere } from '../../kit/confirm-card.js';
-import { agoLabel, clock } from '../../kit/format.js';
-import { isAbort } from '../../core/api.js';
-import { trustView, killView, switchView, runningRows, logRows, errorText, allowPrompt, resumePrompt, GRANTS, grantFor, grantWord } from './helpers.js';
 import { PERMISSIONS, openPane, readSeen, markSeen } from './walkthrough.js';
 
-const reloaders = new WeakMap();
+const open = []; /* open tabs, kept while Dourmouse is open: {pid, name, path, bundle_id, icon, popout} */
+const view = { active: 'grid', query: '', apps: null, icons: {} };
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+function button(label, onClick, cls = 'os-btn') {
+  const b = el('button', cls, label);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function iconNode(app, icons) {
+  const url = icons[app.path];
+  if (url) { const i = el('img', 'av-icon'); i.src = url; i.alt = ''; return i; }
+  return el('div', 'av-icon av-icon-none', initial(app.name));
+}
 
 export default {
   id: 'APPS',
-  sub: 'app driving and permissions',
+  sub: 'open your apps',
   css: true,
   thread: false,
 
   async mount(root, ctx) {
-    const st = { status: null, statusError: null, list: null, listError: null, paneNote: '' };
+    const shell = (typeof window !== 'undefined' && window.dourmouseShell && window.dourmouseShell.appview) || null;
+    const st = { info: { screenAccess: 'granted', displays: [] }, allowed: [], stage: null, offPopout: null, note: '', status: null };
+    root.dataset.state = 'populated';
+    const tabs = el('div', 'av-tabs');
+    const body = el('div', 'av-body');
+    root.replaceChildren(el('div', 'av', ''));
+    const wrap = root.firstChild;
+    wrap.append(tabs, body);
 
-    root.dataset.state = 'loading';
-    setHtml(root, html`
-      <div class="apps-note" id="appsNote" role="status" hidden></div>
-      <div id="appsConfirm"></div>
-      <div class="grid2">
-        <div class="card"><div class="lbl">Accessibility permission</div><div id="appsTrust" data-region></div></div>
-        <div class="card"><div class="lbl">Kill switch</div><div id="appsKill" data-region></div></div>
-      </div>
-      <div class="card apps-gap"><div class="lbl">Permissions guide</div><div id="appsGuide" data-region></div></div>
-      <div class="card apps-gap"><div class="lbl">Allowed apps</div><div id="appsAllowed" data-region></div></div>
-      <div class="card apps-gap"><div class="lbl">Running apps</div><div id="appsRunning" data-region></div></div>
-      <div class="card apps-gap"><div class="lbl">Recent driving log</div><div id="appsLog" data-region></div></div>`);
-    const $ = (id) => root.querySelector('#' + id);
-    const noteEl = $('appsNote');
-    const confirmEl = $('appsConfirm');
-    const guideEl = $('appsGuide');
-    const trustEl = $('appsTrust');
-    const killEl = $('appsKill');
-    const allowedEl = $('appsAllowed');
-    const runningEl = $('appsRunning');
-    const logEl = $('appsLog');
+    if (shell) {
+      try { st.info = (await shell.info()) || st.info; } catch (_) { /* granted is assumed */ }
+      st.offPopout = shell.onPopoutClosed((key) => {
+        const t = open.find((x) => String(x.pid) === String(key));
+        if (t) { t.popout = null; paint(); }
+      });
+    }
+    try { st.allowed = (await ctx.api.get('/api/os/apps/allowed')).allowed || []; } catch (_) { /* the switch shows off */ }
+    const confirmEl = el('div', 'av-confirm');
 
-    const note = (text, tone) => {
-      noteEl.hidden = !text;
-      noteEl.textContent = text || '';
-      noteEl.dataset.tone = tone || '';
-    };
+    async function loadStatus() {
+      try { st.status = await ctx.api.get('/api/os/apps/status'); } catch (_) { st.status = null; }
+      paintActions();
+      if (view.active === 'grid') paintFoot();
+    }
 
-    /* ---------------- stage bar ---------------- */
     function paintActions() {
       const engaged = Boolean(st.status && st.status.kill && st.status.kill.engaged);
-      ctx.chrome.setActions([
-        {
-          id: 'refresh', label: 'REFRESH',
-          spec: 'Reads the permission, the allow list, the running apps and the log again. It changes nothing.',
-          onClick: () => reload(),
+      ctx.chrome.setActions([{
+        id: 'stop', label: 'STOP', kind: 'danger', disabled: engaged || !st.status,
+        spec: 'Stops Dourmouse from using any app until you resume. Always safe.',
+        onClick: async () => {
+          try { await ctx.api.post('/api/os/apps/kill', { reason: 'Stopped from the Apps screen' }); st.note = 'Stopped.'; } catch (err) { st.note = errorText(err); }
+          await loadStatus();
         },
-        {
-          id: 'stop', label: 'STOP DRIVING', kind: 'danger', disabled: engaged || !st.status,
-          spec: 'Engages the kill switch now: the model cannot drive any app until you resume it here. Always safe, and open to anyone.',
-          onClick: () => stopDriving(),
-        },
-      ]);
+      }]);
     }
 
-    /* ---------------- reads ---------------- */
-    async function loadStatus() {
-      try {
-        const data = await ctx.api.get('/api/os/apps/status');
-        if (ctx.signal.aborted) return;
-        st.status = data;
-        st.statusError = null;
-      } catch (err) {
-        if (isAbort(err)) return;
-        st.statusError = err;
-      }
-      paintStatus();
-    }
-
-    async function loadList() {
-      try {
-        const data = await ctx.api.get('/api/os/apps/allowed');
-        if (ctx.signal.aborted) return;
-        st.list = data;
-        st.listError = null;
-      } catch (err) {
-        if (isAbort(err)) return;
-        st.listError = err;
-      }
-      paintList();
-    }
-
-    async function reload() {
-      [trustEl, killEl, allowedEl, runningEl, logEl].forEach((el) => states.loading(el, 'Reading app driving'));
-      await Promise.all([loadStatus(), loadList()]);
-    }
-
-    /* ---------------- painting ---------------- */
-    function settle() {
-      const bad = st.statusError && !st.status && st.listError && !st.list;
-      root.dataset.state = bad ? 'error' : st.status || st.list ? 'populated' : 'loading';
-    }
-
-    function paintGuide() {
-      guideEl.dataset.state = 'populated';
-      setHtml(guideEl, html`<div class="muted apps-help">Dourmouse uses these macOS permissions and no others. Each one is asked for by macOS itself, only when a feature needs it, and you can switch any of them off in System Settings.</div>
-        <div class="apps-perms">${PERMISSIONS.map((p) => html`<div class="apps-perm" data-perm="${p.id}">
-          <div class="apps-perm-h"><b>${p.name}</b> <span class="tag ${p.used ? 'ok' : ''}">${p.uses}</span></div>
-          <div class="muted apps-help">${p.enables}</div>
-          ${p.how ? html`<div class="muted apps-help">${p.how}</div>` : ''}
-          <div class="apps-btns"><button type="button" class="os-btn" data-pane="${p.id}" ${p.used ? '' : 'disabled'} data-spec="${p.used ? 'Opens the ' + p.paneName + ' page of System Settings so you can switch Dourmouse on. It changes no permission by itself.' : 'Nothing in Dourmouse uses ' + p.name + ' today, so there is nothing to switch on.'}">${p.used ? 'OPEN ' + p.name.toUpperCase() + ' SETTINGS' : 'NOT NEEDED'}</button></div>
-          <div class="apps-pane-note muted" data-pane-note="${p.id}" role="status" hidden></div>
-        </div>`)}</div>`);
-    }
-
-    function paintStatus() {
-      if (!st.status) {
-        if (st.statusError) {
-          [trustEl, killEl, logEl].forEach((el) => states.error(el, st.statusError, { title: 'Could not read app driving', retry: () => reload() }));
-        }
-        paintActions();
-        settle();
-        return;
-      }
-      const t = trustView(st.status);
-      trustEl.dataset.state = 'populated';
-      setHtml(trustEl, html`<div class="kv"><span>Accessibility</span><b><span class="tag ${t.tone}">${t.word}</span></b></div>
-        <div class="muted apps-help">${t.text}</div>
-        ${t.backend ? html`<div class="kv"><span>Read through</span><b class="mono">${t.backend}</b></div>` : ''}
-        <div class="muted apps-help">Accessibility is the macOS permission that lets one app press buttons and read text in another. Dourmouse needs it to drive or control any other app.</div>
-        <div class="apps-btns"><button type="button" class="os-btn" data-pane="accessibility" data-spec="Opens the Accessibility page of System Settings so you can switch Dourmouse on. It changes no permission by itself.">OPEN ACCESSIBILITY SETTINGS</button></div>
-        <div class="apps-pane-note muted" data-pane-note="accessibility-top" role="status" hidden></div>`);
-
-      const k = killView(st.status.kill);
-      killEl.dataset.state = 'populated';
+    /* The small line under the grid: OnePlus switch, resume after a stop, and the one permission that is missing. */
+    const foot = el('div', 'av-foot');
+    function paintFoot() {
+      foot.replaceChildren();
+      if (!st.status) return;
       const sw = switchView(st.status.kill);
-      setHtml(killEl, html`<div class="kv"><span>${sw.label}</span><b><button type="button" class="os-switch" role="switch" aria-checked="${sw.on ? 'true' : 'false'}" aria-label="${sw.label}" data-oneplus-switch data-on="${sw.on ? '1' : '0'}" data-spec="Stops or resumes the OnePlus and all app driving at once. Your own click only: the model has no way to turn it back on."><i></i></button></b></div>
-        <div class="kv"><span>Kill switch</span><b><span class="tag ${k.engaged ? 'bad' : 'ok'}">${k.word}</span></b></div>
-        <div class="muted apps-help">${k.line}</div>
-        ${k.engaged ? html`<div class="apps-btns"><button type="button" class="os-btn" data-resume data-spec="Releases the kill switch after asking. Only the owner can resume; the model has no way to.">RESUME</button></div>` : ''}
-        <div class="muted apps-help">Only you can resume driving, and only from the Dourmouse app window. The model can stop itself but never resume.</div>`);
-
-      const rows = logRows(st.status.recent);
-      if (!rows.length) {
-        states.empty(logEl, 'Nothing has been driven since Dourmouse started.', { hint: 'This list is kept in memory for the current run. The permanent record is in the office event log.' });
-      } else {
-        logEl.dataset.state = 'populated';
-        setHtml(logEl, html`<div class="muted apps-help">The last ${rows.length} driving events since Dourmouse started. Typed text is never recorded.</div>
-          ${rows.map((r) => html`<div class="os-row"><span class="tag ${r.tone}">${r.kind || 'event'}</span><span class="rt">${r.text}${r.detail ? html` <span class="muted">${r.detail}</span>` : ''}</span><span class="muted" title="${clock(r.at)}">${agoLabel(r.at)}</span></div>`)}`);
+      const row = el('div', 'av-foot-row');
+      row.append(el('span', '', 'OnePlus'));
+      const s = el('button', 'os-switch');
+      s.type = 'button';
+      s.setAttribute('role', 'switch');
+      s.setAttribute('aria-checked', sw.on ? 'true' : 'false');
+      s.setAttribute('aria-label', 'OnePlus control');
+      s.dataset.oneplusSwitch = '';
+      s.dataset.on = sw.on ? '1' : '0';
+      s.append(document.createElement('i'));
+      s.addEventListener('click', async () => {
+        try { await ctx.api.post('/api/os/phone_driver/switch', { on: !sw.on }); } catch (err) { st.note = errorText(err); paintGrid(); return; }
+        loadStatus();
+      });
+      row.append(s);
+      foot.append(row);
+      if (st.status.kill && st.status.kill.engaged) {
+        const r = el('div', 'av-foot-row');
+        r.append(el('span', '', 'Apps are stopped.'), button('Resume', () => confirmHere(confirmEl, resumePrompt(), async () => {
+          try { await ctx.api.post('/api/os/apps/resume', {}); } catch (err) { throw new Error(errorText(err)); }
+          await loadStatus();
+        })));
+        foot.append(r);
       }
-      paintActions();
-      settle();
+      if (trustView(st.status).tone !== 'ok') {
+        const r = el('div', 'av-foot-row');
+        r.append(el('span', '', 'Dourmouse needs permission to control other apps.'), button('Open settings', () => {
+          const o = openPane(ctx, PERMISSIONS.find((p) => p.id === 'accessibility'));
+          st.note = o.text; paintGrid();
+        }));
+        foot.append(r);
+      }
     }
 
-    function paintList() {
-      if (!st.list) {
-        if (st.listError) {
-          states.error(allowedEl, st.listError, { title: 'Could not read the allow list', retry: () => reload() });
-          states.error(runningEl, st.listError, { title: 'Could not read the running apps', retry: () => reload() });
+    function stopStage() { if (st.stage) { st.stage.stop(); st.stage = null; } }
+
+    function paintTabs() {
+      tabs.replaceChildren();
+      const grid = button('Apps', () => go('grid'), 'av-tab' + (view.active === 'grid' ? ' on' : ''));
+      tabs.appendChild(grid);
+      for (const t of open) {
+        const tab = el('div', 'av-tab' + (view.active === t.pid ? ' on' : ''));
+        tab.appendChild(iconNode(t, view.icons));
+        tab.firstChild.classList.add('av-tab-icon');
+        const name = button(t.name, () => go(t.pid), 'av-tab-name');
+        const x = button('\u00d7', () => closeTab(t), 'av-tab-x');
+        x.title = 'Close tab';
+        tab.append(name, x);
+        tabs.appendChild(tab);
+      }
+    }
+
+    function go(where) { view.active = where; paint(); }
+
+    function closeTab(t) {
+      if (t.popout && shell) shell.closePopout(t.popout);
+      open.splice(open.indexOf(t), 1);
+      if (view.active === t.pid) view.active = 'grid';
+      paint();
+    }
+
+    async function loadApps() {
+      if (view.apps) return;
+      try { view.apps = (await ctx.api.get('/api/os/appview/apps')).apps || []; }
+      catch (err) { view.apps = []; st.note = err.message; }
+      if (view.apps.length) {
+        for (let i = 0; i < view.apps.length; i += 20) {
+          const chunk = view.apps.slice(i, i + 20).map((a) => a.path);
+          try { Object.assign(view.icons, (await ctx.api.post('/api/os/appview/icons', { paths: chunk })).icons); } catch (_) { /* letters stand in */ }
+          if (ctx.signal.aborted) return;
+          if (view.active === 'grid') paintGrid();
+          paintTabs();
         }
-        settle();
+      }
+    }
+
+    async function launch(app) {
+      const known = open.find((t) => t.path === app.path);
+      if (known) { go(known.pid); return; }
+      st.note = 'Opening ' + app.name + '\u2026';
+      paint();
+      try {
+        const r = await ctx.api.post('/api/os/appview/open', { path: app.path });
+        const dup = open.find((t) => t.pid === r.pid);
+        if (!dup) open.push({ pid: r.pid, name: app.name, path: app.path, bundle_id: app.bundle_id, popout: null });
+        st.note = '';
+        go(r.pid);
+      } catch (err) {
+        st.note = err.message;
+        paint();
+      }
+    }
+
+    function paintGrid() {
+      const box = el('div', 'av-grid-wrap');
+      const search = el('input', 'av-search');
+      search.type = 'search';
+      search.placeholder = 'Search apps';
+      search.value = view.query;
+      search.setAttribute('aria-label', 'Search apps');
+      const grid = el('div', 'av-grid');
+      const fill = () => {
+        grid.replaceChildren();
+        for (const a of filterApps(view.apps || [], view.query)) {
+          const tile = button('', () => launch(a), 'av-tile');
+          tile.append(iconNode(a, view.icons), el('span', 'av-name', a.name));
+          grid.appendChild(tile);
+        }
+      };
+      search.addEventListener('input', () => { view.query = search.value; fill(); });
+      fill();
+      box.append(search);
+      if (st.note) box.append(el('div', 'av-note', st.note));
+      box.append(view.apps ? grid : el('div', 'av-note', 'Reading your apps\u2026'));
+      paintFoot();
+      box.append(foot, confirmEl);
+      body.replaceChildren(box);
+      if (!view.query) search.focus();
+    }
+
+    function paintApp(t) {
+      const bar = el('div', 'av-bar');
+      bar.append(el('b', 'av-title', t.name));
+      const seg = el('div', 'av-seg');
+      seg.append(el('span', 'av-seg-l', 'Show on'));
+      const monitors = st.info.displays.filter((d) => !d.internal).length;
+      for (const [label, spec] of [['Laptop', 'laptop'], ['Monitor', 'monitor']]) {
+        const b = button(label, () => popout(t, spec), 'av-seg-b');
+        if (spec === 'monitor' && !monitors) { b.disabled = true; b.title = 'No external monitor found'; }
+        if (!shell) b.disabled = true;
+        seg.appendChild(b);
+      }
+      bar.append(seg);
+      const ai = el('label', 'av-ai');
+      const sw = el('input');
+      sw.type = 'checkbox';
+      sw.checked = isAllowed(st.allowed, t);
+      sw.addEventListener('change', async () => {
+        const on = sw.checked;
+        sw.checked = !on; /* it flips only once the server has said yes */
+        if (!on) {
+          try { await ctx.api.post('/api/os/apps/deny', { app: t.name, bundle_id: t.bundle_id }); st.allowed = (await ctx.api.get('/api/os/apps/allowed')).allowed || []; sw.checked = false; } catch (err) { paintNote(errorText(err)); }
+          return;
+        }
+        const grant = grantFor(GRANTS[0].id);
+        const row = { name: t.name, bundle_id: t.bundle_id };
+        confirmHere(confirmEl, allowPrompt(row, grant), async () => {
+          try { await ctx.api.post('/api/os/apps/allow', { app: t.name, bundle_id: t.bundle_id || undefined, minutes: grant.minutes === null ? undefined : grant.minutes }); } catch (err) { throw new Error(errorText(err)); }
+          st.allowed = (await ctx.api.get('/api/os/apps/allowed')).allowed || [];
+          sw.checked = true;
+        });
+      });
+      ai.append(sw, el('span', '', 'Let the AI use this app'));
+      bar.append(ai);
+      const area = el('div', 'av-area');
+      const noteEl = el('div', 'av-note', '');
+      noteEl.setAttribute('role', 'status');
+      body.replaceChildren(bar, area, noteEl, confirmEl);
+      const card = screenCard(st.info.screenAccess);
+      if (card) {
+        const c = el('div', 'av-card');
+        c.setAttribute('role', 'alert');
+        c.append(el('b', '', card.title), el('div', '', card.steps));
+        c.append(button('Open Screen Recording settings', () => {
+          if (!ctx.host.openExternal(paneUrl('Privacy_ScreenCapture'))) paintNote('Open System Settings yourself, then Privacy & Security, then Screen Recording.');
+        }));
+        area.replaceChildren(c);
         return;
       }
-      const allowed = Array.isArray(st.list.allowed) ? st.list.allowed : [];
-      if (!allowed.length) {
-        states.empty(allowedEl, 'No app is allowed.', { hint: 'The model cannot read or operate any app until you allow one below.' });
-      } else {
-        allowedEl.dataset.state = 'populated';
-        setHtml(allowedEl, html`${allowed.map((a, i) => html`<div class="os-row"><span class="rt"><b>${a.name || a.bundle_id}</b>${a.bundle_id ? html` <span class="muted mono">${a.bundle_id}</span>` : ''}<span class="muted apps-block">Allowed ${agoLabel(a.added_at) || 'earlier'}${a.added_by ? ' by ' + a.added_by : ''}, ${grantWord(a)}</span></span><button type="button" class="os-btn" data-remove="${i}" data-spec="Takes ${a.name || a.bundle_id} off the allow list at once. The model can no longer read or operate it. Owner only.">REMOVE</button></div>`)}`);
+      if (t.popout) {
+        const c = el('div', 'av-card');
+        c.append(el('b', '', t.name + ' is showing in its own window'));
+        c.append(button('Bring it back here', () => { shell.closePopout(t.popout); t.popout = null; paint(); }));
+        area.replaceChildren(c);
+        return;
       }
-
-      const rows = runningRows(st.list.running);
-      if (st.list.running_error) {
-        states.error(runningEl, new Error(st.list.running_error), { title: 'Could not list the running apps' });
-      } else if (!rows.length) {
-        states.empty(runningEl, 'No running apps were reported.');
-      } else {
-        runningEl.dataset.state = 'populated';
-        setHtml(runningEl, html`<div class="muted apps-help">Apps open on this Mac now. Allowing one lets the model see its text and buttons. A greyed app can never be driven, and the reason is shown.</div>
-          ${rows.map((r, i) => html`<div class="os-row"><span class="rt"><b>${r.name}</b>${r.bundle_id ? html` <span class="muted mono">${r.bundle_id}</span>` : ''}${r.denied ? html`<span class="muted apps-block">Never allowed: ${r.reason}</span>` : ''}</span>${r.allowed ? html`<span class="tag ok">allowed</span>` : html`<select class="apps-grant" data-grant="${i}" aria-label="How long to allow ${r.name}" ${r.denied ? 'disabled' : ''}>${GRANTS.map((g) => html`<option value="${g.id}">${g.label}</option>`)}</select><button type="button" class="os-btn" data-allow="${i}" ${r.denied ? 'disabled' : ''} data-spec="${r.denied ? 'This app is on the hard deny list: ' + r.reason + '.' : 'Opens a card that says what allowing ' + r.name + ' lets the model do. Nothing is allowed until you approve. Owner only.'}">ALLOW</button>`}</div>`)}`);
-      }
-      settle();
-    }
-
-    /* ---------------- actions ---------------- */
-    function showPaneNote(id, text) {
-      const el = root.querySelector('[data-pane-note="' + id + '"]');
-      if (!el) return;
-      el.hidden = !text;
-      el.textContent = text || '';
-    }
-
-    function onPane(id) {
-      const perm = PERMISSIONS.find((p) => p.id === id);
-      if (!perm || !perm.used) return;
-      const result = openPane(ctx, perm);
-      showPaneNote(id, result.text);
-      if (id === 'accessibility') showPaneNote('accessibility-top', result.text);
-    }
-
-    async function stopDriving() {
-      try {
-        await ctx.api.post('/api/os/apps/kill', { reason: 'Stopped from the APPS screen' });
-        note('App driving is stopped. Resume it here when you want it back.', 'ok');
-      } catch (err) {
-        if (isAbort(err)) return;
-        note('Could not stop app driving: ' + errorText(err), 'error');
-      }
-      await loadStatus();
-    }
-
-    async function removeApp(i) {
-      const entry = st.list && Array.isArray(st.list.allowed) ? st.list.allowed[i] : null;
-      if (!entry) return;
-      try {
-        await ctx.api.post('/api/os/apps/deny', { app: entry.name || entry.bundle_id, bundle_id: entry.bundle_id || undefined });
-        note((entry.name || entry.bundle_id) + ' is off the allow list. The model can no longer drive it.', 'ok');
-      } catch (err) {
-        if (isAbort(err)) return;
-        note('Could not remove ' + (entry.name || entry.bundle_id) + ': ' + errorText(err), 'error');
-      }
-      await loadList();
-    }
-
-    function allowApp(i) {
-      const rows = runningRows(st.list && st.list.running);
-      const row = rows[i];
-      if (!row || row.denied || row.allowed) return;
-      const picked = root.querySelector('[data-grant="' + i + '"]');
-      const grant = grantFor(picked ? picked.value : '');
-      confirmHere(confirmEl, allowPrompt(row, grant), async () => {
-        try {
-          await ctx.api.post('/api/os/apps/allow', { app: row.name, bundle_id: row.bundle_id || undefined, minutes: grant.minutes === null ? undefined : grant.minutes });
-        } catch (err) {
-          throw new Error(errorText(err));
-        }
-        note(row.name + ' is allowed ' + grant.label.replace('I remove it', 'you remove it') + '. The model can now read it and, with your approval, operate it.', 'ok');
-        await loadList();
-        await loadStatus();
+      st.stage = mountStage(area, {
+        api: ctx.api, pid: t.pid,
+        onNote: (text) => paintNote(text),
+        onGone: () => { closeTab(t); st.note = t.name + ' was closed.'; paint(); },
       });
+      st.stage.focus();
     }
 
-    /* The OnePlus switch: your own click turns app driving on or off at once (POST /api/os/phone_driver/switch). */
-    async function toggleSwitch(on) {
-      try {
-        await ctx.api.post('/api/os/phone_driver/switch', { on });
-        note(on ? 'OnePlus and app driving are on.' : 'OnePlus and app driving are stopped.', 'ok');
-      } catch (err) {
-        note('Could not change the switch: ' + errorText(err), 'error');
-      }
-      await loadStatus();
+    function paintNote(text) {
+      const n = body.querySelector('.av-note');
+      if (n) n.textContent = text === undefined ? st.note : text;
     }
 
-    function resume() {
-      confirmHere(confirmEl, resumePrompt(), async () => {
-        try {
-          await ctx.api.post('/api/os/apps/resume', {});
-        } catch (err) {
-          throw new Error(errorText(err));
-        }
-        note('App driving is resumed.', 'ok');
-        await loadStatus();
-      });
+    async function popout(t, display) {
+      const r = await shell.popout({ pid: t.pid, title: t.name, display });
+      if (r && r.ok) { t.popout = r.key; paint(); } else paintNote((r && r.error) || 'Could not open the window.');
     }
 
-    root.addEventListener('click', (e) => {
-      const p = e.target.closest('[data-pane]');
-      if (p) return onPane(p.dataset.pane);
-      const rm = e.target.closest('[data-remove]');
-      if (rm) return removeApp(Number(rm.dataset.remove));
-      const al = e.target.closest('[data-allow]');
-      if (al) return allowApp(Number(al.dataset.allow));
-      if (e.target.closest('[data-resume]')) return resume();
-      const sw = e.target.closest('[data-oneplus-switch]');
-      if (sw) return toggleSwitch(sw.dataset.on !== '1');
-      return undefined;
-    });
+    function paint() {
+      stopStage();
+      paintTabs();
+      const t = open.find((x) => x.pid === view.active);
+      if (!t) { view.active = 'grid'; paintGrid(); } else paintApp(t);
+    }
 
-    /* the indicator event fires on every action, stop and resume: re-read the status and the log, coalesced */
-    let pending = false;
-    ctx.events.on('app_driver_indicator', () => {
-      if (pending) return;
-      pending = true;
-      loadStatus().finally(() => { pending = false; });
-    });
-    ctx.events.onResync(() => reload());
-
-    reloaders.set(ctx, reload);
-    paintActions();
-    paintGuide();
-    [trustEl, killEl, allowedEl, runningEl, logEl].forEach((el) => states.loading(el, 'Reading app driving'));
-    /* opening the guide counts as having seen it, so HOME stops offering it */
+    ctx.events.on('app_driver_indicator', () => loadStatus());
+    ctx.events.onResync(() => loadStatus());
+    ctx.signal.addEventListener('abort', () => { stopStage(); if (st.offPopout) st.offPopout(); });
+    paint();
+    loadStatus();
     readSeen(ctx).then((seen) => (seen === false ? markSeen(ctx) : ''));
-    await Promise.all([loadStatus(), loadList()]);
-  },
-
-  async refresh(ctx, reason) {
-    const fn = reloaders.get(ctx);
-    if (fn && reason !== 'show') fn();
+    loadApps().then(() => { if (view.active === 'grid') paintGrid(); });
   },
 };

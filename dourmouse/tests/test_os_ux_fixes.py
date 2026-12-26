@@ -89,7 +89,7 @@ R.places = l.filter((s) => s.group === 'Go').map((s) => [s.combo, s.place]);
 R.settings = keysFor(l, 'settings'); R.home = keysFor(l, 'HOME'); R.help = keysFor(l, 'shortcuts'); R.newc = keysFor(l, 'new');
 R.combos = bindable(l).map((s) => s.combo);
 """, self.IMPORTS)
-        ids = ["HOME", "PROJECTS", "OFFICE", "RESEARCH", "LIBRARY", "BROWSER", "APPEMBED", "SECURITY"]  # Settings has its own Cmd+, so the eighth place is Security
+        ids = ["HOME", "PROJECTS", "OFFICE", "RESEARCH", "LIBRARY", "BROWSER", "APPS", "VOICE"]
         assert out["places"] == [[f"Meta+{i + 1}", ids[i]] for i in range(8)]
         assert out["settings"] == "\u2318," and out["home"] == "\u23181"
         assert out["help"] == "\u2318/" and out["newc"] == "\u2318N"
@@ -107,7 +107,7 @@ key(','); key('1'); key('8'); key('9'); key('n'); key('/'); key('0');
 R.fired = fired;
 R.esc = km.handle({ key: 'Escape', target: field });
 """, self.IMPORTS)
-        assert out["fired"] == ["settings", "place:home", "place:security", "new", "shortcuts"]
+        assert out["fired"] == ["settings", "place:home", "place:voice", "new", "shortcuts"]
         assert out["esc"] is False  # nothing pushed on the Esc stack: unchanged behaviour
 
     def test_boot_binds_them_and_the_launcher_and_help_sheet_use_the_same_list(self):

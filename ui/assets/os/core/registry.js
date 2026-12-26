@@ -40,7 +40,6 @@ export const SCREENS = [
   { ...S('IPHONE', false, 'chat from your iPhone', () => import('../screens/iphone/index.js')), label: 'iPhone' },
   /* the films, audiobooks, books, offline Wikipedia and files on the home server (not one of the mockup's eighteen) */
   S('DELL', false, 'films, books and files on the Dell', () => import('../screens/dell/index.js')),
-  { ...S('APPEMBED', false, 'web apps inside Dourmouse', () => import('../screens/appembed/index.js')), label: 'Embedded apps', icon: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z' },
 ];
 
 /* T6 milestone 1 (finding #194, Adit's approval 2026-11-14): eight places replace the flat list of
@@ -50,13 +49,15 @@ export const SCREENS = [
    icon: an ICON key from kit/icons.js. */
 const P = (id, label, icon, views) => ({ id, slug: id.toLowerCase(), label, icon, views });
 export const PLACES = [
-  P('HOME', 'Home', 'M4 11l8-7 8 7v8a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z', ['HOME', 'VOICE', 'IPHONE']),
+  P('HOME', 'Home', 'M4 11l8-7 8 7v8a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z', ['HOME', 'IPHONE']),
   P('PROJECTS', 'Projects', 'PROJECTS', ['PROJECTS', 'CODE']),
-  P('OFFICE', 'Office', 'OFFICE', ['OFFICE', 'COMMAND_CENTER', 'ORCHESTRATION', 'GOALS', 'TIMETABLE', 'AGENTSMITH', 'APPS']),
+  P('OFFICE', 'Office', 'OFFICE', ['OFFICE', 'COMMAND_CENTER', 'ORCHESTRATION', 'GOALS', 'TIMETABLE', 'AGENTSMITH']),
   P('RESEARCH', 'Research', 'RESEARCH', ['RESEARCH', 'NEWS', 'ATLAS']),
   P('LIBRARY', 'Library', 'WIKI', ['DELL', 'WIKI', 'MEMORY', 'COMMS', 'MEDIA']),
   P('BROWSER', 'Browser', 'BROWSER', ['BROWSER']),
-  P('APPEMBED', 'Embedded apps', 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z', ['APPEMBED']),
+  /* Owner request 2026-12-26: embedded apps and voice mode are sections of their own, like Browser. */
+  P('APPS', 'Apps', 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z', ['APPS']),
+  P('VOICE', 'Voice', 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4', ['VOICE']),
   P('SECURITY', 'Security', 'SECURITY', ['SECURITY']),
   P('SETTINGS', 'Settings', 'SETTINGS', ['SETTINGS']),
 ];
@@ -64,7 +65,7 @@ export const PLACES = [
 /* the label a view carries inside its place's switcher */
 export const VIEW_LABELS = {
   HOME: 'Ask', VOICE: 'Voice', PROJECTS: 'Projects', CODE: 'Code', OFFICE: 'Floor', COMMAND_CENTER: 'Activity',
-  ORCHESTRATION: 'Runs', GOALS: 'Jobs', TIMETABLE: 'Automations', AGENTSMITH: 'Toolsmith', APPS: 'Apps', APPEMBED: 'Embedded apps',
+  ORCHESTRATION: 'Runs', GOALS: 'Jobs', TIMETABLE: 'Automations', AGENTSMITH: 'Toolsmith', APPS: 'Apps',
   RESEARCH: 'Jobs', NEWS: 'News', ATLAS: 'World', WIKI: 'Wiki', MEMORY: 'Memory', COMMS: 'Mail', MEDIA: 'Media',
   BROWSER: 'Browser', DELL: 'Dell', IPHONE: 'iPhone', SECURITY: 'Status', SETTINGS: 'Settings',
 };

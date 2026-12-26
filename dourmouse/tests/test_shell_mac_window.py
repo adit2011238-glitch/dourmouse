@@ -195,7 +195,7 @@ try { createCommands({ place() {} }); R.missing = false; } catch (e) { R.missing
 class TestPlaces:
     IMPORTS = "import { PLACES, SCREENS, placeOf, placeBySlug, VIEW_LABELS } from 'core/registry.js';\nimport { resolveRoute } from 'core/router.js';"
 
-    def test_eight_places_hold_every_screen_exactly_once(self, tmp_path):
+    def test_places_hold_every_screen_exactly_once(self, tmp_path):
         out = run(tmp_path, """
 R.places = PLACES.map((p) => p.label);
 R.views = PLACES.flatMap((p) => p.views);
@@ -204,7 +204,7 @@ R.labels = R.screens.filter((id) => !VIEW_LABELS[id]);
 R.office = placeOf('COMMAND_CENTER').label; R.lib = placeBySlug('library').views[0];
 R.route = resolveRoute('#/library').id; R.routeOld = resolveRoute('#/comms').id;
 """, self.IMPORTS)
-        assert out["places"] == ["Home", "Projects", "Office", "Research", "Library", "Browser", "Embedded apps", "Security", "Settings"]
+        assert out["places"] == ["Home", "Projects", "Office", "Research", "Library", "Browser", "Apps", "Voice", "Security", "Settings"]
         assert sorted(out["views"]) == sorted(out["screens"]) and len(out["views"]) == len(set(out["views"]))
         assert out["labels"] == []
         assert out["office"] == "Office" and out["lib"] == "DELL"
