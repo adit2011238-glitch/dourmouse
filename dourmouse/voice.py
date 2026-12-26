@@ -103,7 +103,7 @@ def stt_available() -> bool:
     return True
 
 
-def tts_engine() -> str:
+def tts_engine(prefer: str | None = None) -> str:
     """``piper`` | ``say`` | ``not-configured`` — which TTS engine can run.
 
     Resolved deterministically (Rule 2.8): piper when importable, else the
@@ -111,6 +111,8 @@ def tts_engine() -> str:
     """
     if not voice_enabled():
         return "not-configured"
+    if prefer == "say" and shutil.which("say"):
+        return "say"  # the Mac's own voice, asked for by the caller (push-to-talk replies)
     try:
         import piper  # noqa: F401
     except ImportError:
@@ -303,7 +305,7 @@ def strip_markdown_for_speech(text: str) -> str:
 # TTS — piper (local ONNX) with a macOS 'say' zero-dep fallback
 # --------------------------------------------------------------------------- #
 
-def text_to_speech(text: str) -> bytes:
+def text_to_speech(text: str, prefer: str | None = None) -> bytes:
     """Synthesize WAV audio locally; returns 16-bit PCM WAV bytes.
 
     Engine resolution: piper when importable, else macOS ``say`` (zero-dep,
@@ -332,7 +334,7 @@ def text_to_speech(text: str) -> bytes:
             "DOURMOUSE_VOICE is off — text-to-speech is NOT CONFIGURED. "
             "Set DOURMOUSE_VOICE=1 in .env to enable it."
         )
-    engine = tts_engine()
+    engine = tts_engine(prefer)
     if engine == "piper":
         return _piper_speak(text)
     if engine == "say":
