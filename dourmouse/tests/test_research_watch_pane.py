@@ -26,3 +26,18 @@ def test_no_pane_means_no_load(monkeypatch):
     monkeypatch.setattr(browser_agent, "_electron_pane_configured", lambda: None)
     assert browser_agent.show_source_in_pane("https://example.com") is False
     assert browser_agent.show_source_in_pane("file:///etc/passwd") is False
+
+
+def test_research_never_loads_into_the_browser_pane(monkeypatch):
+    """Research and Browser are separate browsers: no research read may queue a load in the shared pane."""
+    monkeypatch.setattr(browser_agent, "_electron_pane_configured", lambda: object())
+    monkeypatch.setattr(browser_agent, "_ensure_loop", lambda: (_ for _ in ()).throw(AssertionError("queued")))
+    assert browser_agent.show_source_in_pane("https://example.com") is False
+
+
+def test_research_tab_uses_its_own_partition():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    main = (root / "electron/main.js").read_text()
+    assert 'RESEARCH_PARTITION = "persist:dourmouse-research"' in main
+    assert "partition: RESEARCH_PARTITION" in main

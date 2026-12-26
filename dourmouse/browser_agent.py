@@ -2158,6 +2158,9 @@ def browser_open(arguments: dict[str, Any]) -> str:
 _SHOW_LOCK: "asyncio.Lock | None" = None
 
 
+RESEARCH_MIRRORS_INTO_BROWSER_PANE = False
+
+
 def show_source_in_pane(url: str) -> bool:
     """Let the owner WATCH a page a research tool just read: load it in the shared Electron pane tab.
 
@@ -2167,6 +2170,10 @@ def show_source_in_pane(url: str) -> bool:
     caller has already read the page through the SSRF-guarded fetch, so only public http(s) addresses
     arrive here; an address on this machine is refused again anyway. Returns whether a load was queued."""
     global _SHOW_LOCK
+    # Research and Browser are separate browsers: research never drives the Browser screen's pane tab.
+    # Sources the owner opens from Research load in the Research screen's own isolated tab instead.
+    if not RESEARCH_MIRRORS_INTO_BROWSER_PANE:
+        return False
     url = (url or "").strip()
     if not _is_http_url(url) or _electron_pane_configured() is None or _SIGNED_IN:
         return False
