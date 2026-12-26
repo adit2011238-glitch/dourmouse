@@ -706,6 +706,24 @@ def _available_device_id() -> str | None:
     return None
 
 
+_LAUNCH_WAIT_TRIES = 15
+_LAUNCH_WAIT_SECONDS = 1.0
+
+
+def _launch_spotify_app() -> bool:
+    """Open the Spotify desktop app (macOS). True if it was started."""
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin":
+        return False
+    try:
+        proc = subprocess.run(["/usr/bin/open", "-a", "Spotify"], capture_output=True, timeout=20, check=False)  # noqa: S603
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
 def play_uri(uri: str) -> str:
     """Start playback of a track/album/playlist URI on an active device.
 
@@ -759,6 +777,15 @@ def play_uri(uri: str) -> str:
         if "NO_ACTIVE_DEVICE" not in str(error):
             raise
         device_id = _available_device_id()
+        if not device_id and _launch_spotify_app():
+            # Root cause of "open Spotify and play a playlist" failing: with the
+            # desktop app closed Spotify lists no device at all. Open the app and
+            # wait for it to register as a device, then play there.
+            for _ in range(_LAUNCH_WAIT_TRIES):
+                time.sleep(_LAUNCH_WAIT_SECONDS)
+                device_id = _available_device_id()
+                if device_id:
+                    break
         if not device_id:
             raise
         data = _api(
