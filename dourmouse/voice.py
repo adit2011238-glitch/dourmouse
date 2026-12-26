@@ -104,7 +104,7 @@ def stt_available() -> bool:
 
 
 def tts_engine(prefer: str | None = None) -> str:
-    """``piper`` | ``say`` | ``not-configured`` — which TTS engine can run.
+    """``kokoro`` | ``piper`` | ``say`` | ``not-configured`` — which TTS engine can run.
 
     Resolved deterministically (Rule 2.8): piper when importable, else the
     macOS built-in ``say`` when present, else honest not-configured.
@@ -113,6 +113,11 @@ def tts_engine(prefer: str | None = None) -> str:
         return "not-configured"
     if prefer == "say" and shutil.which("say"):
         return "say"  # the Mac's own voice, asked for by the caller (push-to-talk replies)
+    try:
+        import kokoro  # noqa: F401
+        return "kokoro"
+    except ImportError:
+        pass
     try:
         import piper  # noqa: F401
     except ImportError:
@@ -129,6 +134,7 @@ def voice_status() -> dict[str, Any]:
         "whisper_model": whisper_model(),
         "whisper_device": whisper_device(),
         "piper_voice": piper_voice(),
+        "kokoro_voice": kokoro_voice(),
     }
 
 
@@ -335,6 +341,15 @@ def text_to_speech(text: str, prefer: str | None = None) -> bytes:
             "Set DOURMOUSE_VOICE=1 in .env to enable it."
         )
     engine = tts_engine(prefer)
+    if engine == "kokoro":
+        try:
+            return _kokoro_speak(text)
+        except VoiceNotConfiguredError:
+            # Kokoro failed at run time (model download, memory): fall back
+            # to the Mac built-in voice so the user is never left silent.
+            if shutil.which("say"):
+                return _say_speak(text)
+            raise
     if engine == "piper":
         return _piper_speak(text)
     if engine == "say":
@@ -379,6 +394,49 @@ def _say_speak(text: str) -> bytes:
     if not data:
         raise VoiceNotConfiguredError("'say' produced no audio.")
     return data
+
+
+_KOKORO_VOICE_ENV = "DOURMOUSE_KOKORO_VOICE"
+_kokoro_pipeline: Any | None = None
+
+
+def kokoro_voice() -> str:
+    return (os.environ.get(_KOKORO_VOICE_ENV, "") or "").strip() or "af_heart"
+
+
+def _kokoro_speak(text: str) -> bytes:
+    """Kokoro-82M (local, 24 kHz) TTS -> 16-bit mono WAV bytes."""
+    global _kokoro_pipeline
+    try:
+        import numpy as np
+        from kokoro import KPipeline  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise VoiceNotConfiguredError(
+            "kokoro is not installed — run: pip install -r requirements-voice.txt"
+        ) from exc
+    try:
+        with _stt_lock:
+            if _kokoro_pipeline is None:
+                _kokoro_pipeline = KPipeline(lang_code="a")
+            pipe = _kokoro_pipeline
+        chunks = []
+        for _gs, _ps, audio in pipe(text, voice=kokoro_voice()):
+            if audio is not None:
+                chunks.append(np.asarray(audio, dtype="float32").reshape(-1))
+        if not chunks:
+            raise VoiceNotConfiguredError("kokoro produced no audio.")
+        pcm = (np.clip(np.concatenate(chunks), -1.0, 1.0) * 32767).astype("<i2")
+        buf = io.BytesIO()
+        with _wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(24000)
+            w.writeframes(pcm.tobytes())
+        return buf.getvalue()
+    except VoiceNotConfiguredError:
+        raise
+    except Exception as exc:
+        raise VoiceNotConfiguredError(f"kokoro failed: {exc}") from exc
 
 
 def _piper_speak(text: str) -> bytes:

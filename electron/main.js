@@ -1686,10 +1686,16 @@ function wireTab(tab) {
   wc.on("input-event", (_evt, input) => onPaneInputEvent(tab, input));
 }
 
-function openTab(url, { background = false, afterId = 0, at: wantedAt, opener = 0 } = {}) {
+// The Research screen's tabs live in their own fixed partition (own cookies, storage, cache and renderer
+// processes), so they can never share a session with the Browser screen, whatever profile it has active.
+const RESEARCH_PARTITION = "persist:dourmouse-research";
+
+function openTab(url, { background = false, afterId = 0, at: wantedAt, opener = 0, isolated = false } = {}) {
   ensurePaneView();
   if (tabs.size >= MAX_TABS) return null;
-  const view = new BrowserView({ webPreferences: TAB_WEB_PREFERENCES });
+  const prefs = isolated ? { ...TAB_WEB_PREFERENCES, partition: RESEARCH_PARTITION } : TAB_WEB_PREFERENCES;
+  if (isolated && typeof session.fromPartition === "function") installPaneSession(session.fromPartition(RESEARCH_PARTITION));
+  const view = new BrowserView({ webPreferences: prefs });
   let at = tabOrder.length;
   if (Number.isInteger(wantedAt)) {
     at = Math.max(0, Math.min(tabOrder.length, wantedAt));
@@ -2538,12 +2544,12 @@ ipcMain.handle("pane:screen", (evt, active) => {
   if (fromConsole(evt)) browserScreenActive = active === true;
   return true;
 });
-ipcMain.handle("pane:tab-new", (_evt, url) => {
+ipcMain.handle("pane:tab-new", (_evt, url, opts) => {
   const blank = url === undefined || url === null || url === "";
   // Same rule as /tabs/new: an address that is not a real http(s) page is refused,
   // not quietly swapped for an empty tab.
   if (!blank && !policy.paneUrlAllowed(url)) return { ok: false, error: "url must be a real http(s) URL" };
-  const tab = openTab(blank ? null : url);
+  const tab = openTab(blank ? null : url, { isolated: Boolean(opts && opts.isolated === true) });
   return tab ? { ok: true, id: tab.id } : { ok: false, error: tabs.size >= MAX_TABS ? `at most ${MAX_TABS} tabs` : "could not open a tab" };
 });
 ipcMain.handle("pane:tab-close", (_evt, id) => ({ ok: closeTab(id) }));
@@ -2602,6 +2608,34 @@ ipcMain.handle("webapp:open", (_evt, req) => {
   return { ok: true, target: "window", display: plan.display };
 });
 
+// Voice mode: main window to the external monitor, orb full screen on the Mac's own display.
+let orbWindow = null;
+ipcMain.handle("voice:orb-open", () => {
+  const ds = screen.getAllDisplays().map((d) => ({ id: d.id, internal: Boolean(d.internal), workArea: d.workArea, bounds: d.bounds }));
+  const plan = webappsLib.planVoice(ds, screen.getPrimaryDisplay().id);
+  if (!plan) return { ok: false, error: "no display found" };
+  if (plan.main !== null && mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+    mainWindow.setBounds(plan.mainBounds);
+    mainWindow.maximize();
+  }
+  if (orbWindow && !orbWindow.isDestroyed()) { orbWindow.show(); return { ok: true, dual: plan.main !== null }; }
+  orbWindow = new BrowserWindow({ ...plan.orbBounds, frame: false, backgroundColor: "#05070b", fullscreenable: true, title: "Dourmouse voice",
+    webPreferences: { preload: PRELOAD, contextIsolation: true } });
+  lockToAppOrigin(orbWindow);
+  orbWindow.loadURL(`${BASE_URL}/voice.html#orb`);
+  orbWindow.setFullScreen(true);
+  orbWindow.on("closed", () => { orbWindow = null; });
+  return { ok: true, dual: plan.main !== null };
+});
+ipcMain.handle("voice:orb-close", () => { if (orbWindow && !orbWindow.isDestroyed()) orbWindow.close(); return { ok: true }; });
+
+ipcMain.handle("pane:tab-close", (_evt, id) => ({ ok: closeTab(id) }));
+ipcMain.handle("pane:tab-select", (_evt, id) => ({ ok: activateTab(id) }));
+ipcMain.handle("pane:tab-reopen", () => {
+  const tab = reopenClosedTab();
+  return tab ? { ok: true, id: tab.id } : { ok: false, error: "no closed tab to reopen" };
+});
 ipcMain.handle("pane:find", (_evt, text, opts) => {
   const tab = activeTab();
   const wc = liveContents(tab);

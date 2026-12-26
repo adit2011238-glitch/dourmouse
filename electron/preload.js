@@ -66,6 +66,10 @@ contextBridge.exposeInMainWorld("dourmouseShell", {
       inspector: Boolean(state && state.inspector),
     }),
   },
+  voice: {
+    orbOpen: () => ipcRenderer.invoke("voice:orb-open"),
+    orbClose: () => ipcRenderer.invoke("voice:orb-close"),
+  },
   webapps: {
     list: () => ipcRenderer.invoke("webapp:list"),
     open: (req) => ipcRenderer.invoke("webapp:open", req),
@@ -83,7 +87,7 @@ contextBridge.exposeInMainWorld("dourmouseShell", {
     // subscriptions below return the function that removes them, so a screen can
     // clean up on unmount (onState above cannot, which is why host.js fans it out).
     screen: (active) => ipcRenderer.invoke("pane:screen", active === true),
-    newTab: (url) => ipcRenderer.invoke("pane:tab-new", url),
+    newTab: (url, opts) => ipcRenderer.invoke("pane:tab-new", url, opts),
     closeTab: (id) => ipcRenderer.invoke("pane:tab-close", id),
     selectTab: (id) => ipcRenderer.invoke("pane:tab-select", id),
     tabWindow: (id) => ipcRenderer.invoke("pane:tab-window", id),

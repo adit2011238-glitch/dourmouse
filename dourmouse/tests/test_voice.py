@@ -33,6 +33,12 @@ from dourmouse.voice import (
 # Gate parsing
 # --------------------------------------------------------------------------- #
 
+@pytest.fixture(autouse=True)
+def _hide_kokoro(monkeypatch):
+    """Kokoro may be installed on the dev Mac; these tests cover piper/say."""
+    monkeypatch.setitem(sys.modules, "kokoro", None)
+
+
 class TestGate:
     def test_default_off(self, monkeypatch):
         monkeypatch.delenv("DOURMOUSE_VOICE", raising=False)
