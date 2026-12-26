@@ -257,7 +257,8 @@ class TestBlankProxiedPageIsExplainedB039:
         assert "window.addEventListener" not in src
 
     def test_the_note_route_reports_the_servers_reason_and_refuses_non_http(self, monkeypatch):
-        from dourmouse.os_api import Request, browser as os_browser
+        from dourmouse.os_api import Request
+        from dourmouse.os_api import browser as os_browser
 
         monkeypatch.setattr(
             browser_pane, "fetch_and_rewrite_for_proxy",

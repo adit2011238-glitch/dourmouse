@@ -1,6 +1,6 @@
-from dourmouse.research_pipeline.paper import PAPER_STYLE_PROMPT, render_paper
-from dourmouse.research_pipeline.cycle import render_markdown
 from dourmouse.research_pipeline import stages
+from dourmouse.research_pipeline.cycle import render_markdown
+from dourmouse.research_pipeline.paper import PAPER_STYLE_PROMPT, render_paper
 
 REPORT = {
     "question": "Does X reduce Y?", "goals": ["be brief"], "style": "mla",

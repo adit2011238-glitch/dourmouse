@@ -4,6 +4,7 @@ import base64
 import os
 import stat
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -55,6 +56,6 @@ def test_sidecar_round_trip_and_error(sidecar):
 
 
 def test_worker_file_is_standard_library_plus_kokoro_only():
-    src = open(voice.__file__.replace("voice.py", "kokoro_worker.py"), encoding="utf-8").read()
+    src = Path(voice.__file__).with_name("kokoro_worker.py").read_text(encoding="utf-8")
     assert "import dourmouse" not in src and "from dourmouse" not in src
     assert base64 and os

@@ -1,10 +1,10 @@
 """Kokoro local voice: engine order, WAV output, fallback to the Mac voice."""
 from __future__ import annotations
 
+import io
 import sys
 import types
 import wave
-import io
 
 import pytest
 

@@ -1,5 +1,6 @@
 """Research web tools also open what they read in the shared browser pane (finding 249)."""
-from dourmouse import browser_agent, general_roster as gr
+from dourmouse import browser_agent
+from dourmouse import general_roster as gr
 
 
 def test_fetch_mirrors_only_a_real_read(monkeypatch):

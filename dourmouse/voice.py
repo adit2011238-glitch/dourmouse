@@ -446,6 +446,7 @@ def _kokoro_sidecar_speak(text: str, python: str) -> bytes:
                 raise VoiceNotConfiguredError("kokoro sidecar failed to start (is espeak-ng installed?)")
             _kokoro_proc = proc
         try:
+            assert proc.stdin is not None and proc.stdout is not None  # both are pipes (Popen above)
             proc.stdin.write(json.dumps({"text": text, "voice": kokoro_voice()}) + "\n")
             proc.stdin.flush()
             reply = json.loads(proc.stdout.readline() or "{}")
