@@ -217,7 +217,7 @@ class TestOwnerFacingBehaviour:
 
     def test_findings_are_counted_in_their_own_heading_right_under_the_areas(self):
         src = (_SEC / "index.js").read_text(encoding="utf-8")
-        assert "'Findings (' + fs.length + ')'" in src and "secFindLbl" in src
+        assert "'Findings (' + groups.length + ')'" in src and "secFindLbl" in src
         assert src.index('id="secAreas"') < src.index('id="secFindings"') < src.index('id="secWifi"') < src.index('id="secMac"')
 
     def test_a_second_click_on_scan_or_report_before_the_bar_repaints_starts_nothing(self):
