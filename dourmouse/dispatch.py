@@ -928,6 +928,21 @@ def _claims_finished_work(text: str) -> bool:
 
 #: A backend that answered 401/402/403/404 is skipped for this long, so a chat does not try it first on every turn.
 _BACKEND_COOLDOWN_S = 600.0
+#: A backend that hit its usage limit is skipped for 30 minutes, then tried again, so traffic moves back on its own.
+_USAGE_LIMIT_COOLDOWN_S = 1800.0
+_USAGE_LIMIT_RE = re.compile(
+    r"usage limit|limit reached|hit your limit|hit the limit|rate[ _-]?limit|too many requests|quota exceeded|"
+    r"\b429\b|out of (?:usage|credits)",
+    re.IGNORECASE,
+)
+
+
+class UsageLimitError(RuntimeError):
+    """A backend (the Claude CLI) said its usage limit is used up. Another backend should answer until it resets."""
+
+
+def _is_usage_limit_text(text: str) -> bool:
+    return bool(_USAGE_LIMIT_RE.search(text or ""))
 _dead_backends: dict[str, tuple[float, str]] = {}
 _dead_lock = threading.Lock()
 
@@ -946,6 +961,8 @@ def _backend_label(client: Any) -> str:
 def _plain_reason(exc: BaseException) -> str:
     status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
     text = str(exc).lower()
+    if isinstance(exc, UsageLimitError):
+        return "it hit its usage limit"
     if status == 402 or "payment required" in text:
         return "it has no credit left"
     if status in (401, 403) or "unauthorized" in text or "forbidden" in text:
@@ -956,8 +973,9 @@ def _plain_reason(exc: BaseException) -> str:
 
 
 def _mark_backend_dead(client: Any, exc: BaseException, label: str | None = None) -> None:
+    cooldown = _USAGE_LIMIT_COOLDOWN_S if isinstance(exc, UsageLimitError) else _BACKEND_COOLDOWN_S
     with _dead_lock:
-        _dead_backends[label or _backend_label(client)] = (time.monotonic() + _BACKEND_COOLDOWN_S, _plain_reason(exc))
+        _dead_backends[label or _backend_label(client)] = (time.monotonic() + cooldown, _plain_reason(exc))
 
 
 def _backend_dead_reason(label: str) -> str | None:
@@ -1050,6 +1068,8 @@ def _tool_log_note(transcript: list[dict[str, Any]]) -> str:
 def _backend_unavailable(exc: BaseException) -> bool:
     """True when the provider refused outright and no retry will change that: billing (402), a rejected key
     (401), a forbidden account (403) or a model this backend does not have (404). B-001, B-015: Ollama Cloud answering 402 used to end the turn there."""
+    if isinstance(exc, UsageLimitError):
+        return True
     status = getattr(exc, "code", None)
     if not isinstance(status, int):
         status = getattr(exc, "status_code", None)
@@ -1098,7 +1118,10 @@ def _answer_from_fallback(
     ``dourmouse_backend_fallback`` so the turn can say who answered and why."""
     last_transient: BaseException | None = None
     for label, client, model in _fallback_backends(current):
-        reason = f"{type(exc).__name__}: {str(exc)[:160]}"
+        reason = (
+            f"{_backend_label(current)} usage limit" if isinstance(exc, UsageLimitError)
+            else f"{type(exc).__name__}: {str(exc)[:160]}"
+        )
         if call_log is not None:
             call_log.append({"model": model, "attempt": "backend_fallback", "backend": label, "reason": reason})
         try:
@@ -1213,7 +1236,10 @@ def _call_with_retry_inner_impl(
     _known_dead = _backend_dead_reason(_backend_label(client))
     if _known_dead is not None and not shown_anything:
         # This backend was refused a moment ago (no credit, bad key): go straight to the next one.
-        _skip_exc = RuntimeError(f"HTTP Error 402: {_known_dead}") if "credit" in _known_dead else RuntimeError(_known_dead)
+        if "usage limit" in _known_dead:
+            _skip_exc: RuntimeError = UsageLimitError(_known_dead)
+        else:
+            _skip_exc = RuntimeError(f"HTTP Error 402: {_known_dead}") if "credit" in _known_dead else RuntimeError(_known_dead)
         _tried: list[str] = []
         _answered = _answer_from_fallback(
             client, _skip_exc, messages=messages, tools=tools, call_log=call_log,
@@ -4309,6 +4335,9 @@ class ClaudeCliClient:
                 toolcall_log_path=log_path,
             )
         except RuntimeError as exc:
+            if _is_usage_limit_text(str(exc)):
+                # The plan's usage limit is a reason to let another backend answer, not an answer itself.
+                raise UsageLimitError(str(exc)) from exc
             # Honest failure, not a fabricated reply (Rule 2.1/2.2) — the
             # SAME "reported honestly" contract every code_* tool already
             # uses, surfaced as the model's own answer since there is no
