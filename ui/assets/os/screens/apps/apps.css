@@ -1,29 +1,38 @@
-/* APPS. Everything is scoped to [data-screen="APPS"] so it cannot restyle the
-   chrome or another screen. Tints are color-mix() on --dm-active. */
+/* APPVIEW: a tab strip, then the app grid or one app's live window. Native look: system font, square corners
+   only as large as macOS uses, no pills. */
+[data-screen="APPS"] { display: flex; flex-direction: column; min-height: 100%; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+[data-screen="APPS"] .av { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+[data-screen="APPS"] .av-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--tk-separator); padding-bottom: 6px; overflow-x: auto; }
+[data-screen="APPS"] .av-tab { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--tk-text-2); font: inherit; cursor: pointer; white-space: nowrap; }
+[data-screen="APPS"] .av-tab.on { background: var(--tk-fill-2); color: var(--tk-text); }
 
-[data-screen="APPS"] .apps-note { margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; font-size: var(--dm-text-sm); color: var(--dm-fg-body); border: 1px solid var(--os-edge-lo); background: rgba(255,255,255,.04); overflow-wrap: anywhere; }
-[data-screen="APPS"] .apps-note[hidden] { display: none; }
-[data-screen="APPS"] .apps-note[data-tone="ok"] { border-color: rgba(16,185,129,.4); }
-[data-screen="APPS"] .apps-note[data-tone="error"] { border-color: rgba(239,68,68,.45); color: var(--dm-error); }
-[data-screen="APPS"] #appsConfirm:not(:empty) { margin-bottom: 12px; }
-[data-screen="APPS"] .apps-gap { margin-top: 12px; }
-[data-screen="APPS"] .apps-help { margin: 2px 0 6px; font-size: var(--dm-text-xs); overflow-wrap: anywhere; }
-[data-screen="APPS"] .apps-block { display: block; font-size: var(--dm-text-xs); }
-[data-screen="APPS"] .apps-btns { display: flex; gap: 8px; margin-top: 8px; }
-[data-screen="APPS"] .apps-btns .os-btn[disabled] { opacity: .45; cursor: not-allowed; }
-[data-screen="APPS"] .os-row .os-btn[disabled] { opacity: .45; cursor: not-allowed; }
-[data-screen="APPS"] .apps-grant { margin-right: 8px; font-size: var(--dm-text-xs); color: var(--dm-fg-body); background: transparent; border: 1px solid var(--os-edge-lo); border-radius: 8px; padding: 2px 6px; }
-[data-screen="APPS"] .apps-perms { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; margin-top: 8px; }
-[data-screen="APPS"] .apps-perm { display: flex; flex-direction: column; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--os-edge-lo); background: rgba(0,0,0,.16); }
-[data-screen="APPS"] .apps-perm-h { display: flex; align-items: center; gap: 8px; color: var(--dm-fg); font-size: var(--dm-text-base); }
-[data-screen="APPS"] .apps-perm .apps-btns { margin-top: auto; padding-top: 8px; }
-[data-screen="APPS"] .apps-pane-note { margin-top: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dm-active) 35%, transparent); background: color-mix(in srgb, var(--dm-active) 8%, transparent); font-size: var(--dm-text-xs); overflow-wrap: anywhere; }
-[data-screen="APPS"] .apps-pane-note[hidden], [data-screen="APPS"] .apps-pane-note:empty { display: none; }
-/* the shared dim token is about 2:1 on this background; informational text on this screen uses the body color */
-[data-screen="APPS"] .muted, [data-screen="APPS"] .st .st-d { color: var(--dm-fg-body); }
-[data-screen="APPS"] .lbl, [data-screen="APPS"] .st { color: var(--dm-fg-body); }
+[data-screen="APPS"] .av-tab-name, [data-screen="APPS"] .av-tab-x { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+[data-screen="APPS"] .av-tab-x { opacity: .6; font-size: 15px; line-height: 1; }
+[data-screen="APPS"] .av-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-top: 12px; gap: 10px; }
+[data-screen="APPS"] .av-search { width: 260px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--tk-separator); border-radius: 6px; background: var(--tk-fill); color: var(--tk-text); font: inherit; }
+[data-screen="APPS"] .av-grid-wrap { display: flex; flex-direction: column; gap: 12px; }
+[data-screen="APPS"] .av-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+[data-screen="APPS"] .av-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border: 0; border-radius: 8px; background: transparent; color: var(--tk-text); font: inherit; cursor: pointer; }
+[data-screen="APPS"] .av-tile:hover { background: var(--tk-fill); }
+[data-screen="APPS"] .av-tile:focus-visible { outline: 2px solid var(--tk-accent); }
+[data-screen="APPS"] .av-icon { width: 56px; height: 56px; object-fit: contain; }
+[data-screen="APPS"] .av-icon-none { display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--tk-fill-2); color: var(--tk-text-2); font-size: 22px; }
+[data-screen="APPS"] .av-name { font-size: 12px; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-screen="APPS"] .av-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+[data-screen="APPS"] .av-title { font-size: 14px; }
+[data-screen="APPS"] .av-seg { display: flex; align-items: center; gap: 4px; color: var(--tk-text-2); }
+[data-screen="APPS"] .av-seg-b { padding: 3px 10px; border: 1px solid var(--tk-separator); border-radius: 5px; background: var(--tk-fill); color: var(--tk-text); font: inherit; cursor: pointer; }
+[data-screen="APPS"] .av-seg-b:disabled { opacity: .45; cursor: not-allowed; }
+[data-screen="APPS"] .av-ai { display: flex; align-items: center; gap: 6px; color: var(--tk-text-2); margin-left: auto; }
+[data-screen="APPS"] .av-area { flex: 1 1 auto; min-height: 420px; border: 1px solid var(--tk-separator); border-radius: 8px; background: #000; overflow: hidden; display: flex; }
+[data-screen="APPS"] .av-stage { flex: 1; outline: none; }
+[data-screen="APPS"] .av-stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
+[data-screen="APPS"] .av-note { min-height: 1.2em; color: var(--tk-text-2); font-size: 12px; overflow-wrap: anywhere; }
+[data-screen="APPS"] .av-card { margin: auto; max-width: 440px; padding: 18px 20px; border-radius: 10px; background: var(--tk-bg-raised); color: var(--tk-text); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+[data-screen="APPS"] .av-foot { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; color: var(--tk-text-2); font-size: 13px; }
+[data-screen="APPS"] .av-foot-row { display: flex; align-items: center; gap: 10px; }
+[data-screen="APPS"] .av-confirm:not(:empty) { margin-top: 12px; }
 
-/* The OnePlus on/stopped switch (a native-style toggle) */
 [data-screen="APPS"] .os-switch { position: relative; width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 0; cursor: pointer;
   background: var(--bad, #ff453a); transition: background .15s; }
 [data-screen="APPS"] .os-switch i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
@@ -31,3 +40,4 @@
 [data-screen="APPS"] .os-switch[aria-checked="true"] { background: var(--ok, #30d158); }
 [data-screen="APPS"] .os-switch[aria-checked="true"] i { transform: translateX(16px); }
 [data-screen="APPS"] .os-switch:focus-visible { outline: 2px solid var(--accent, #0a84ff); outline-offset: 2px; }
+[data-screen="APPS"] .av-icon.av-tab-icon { width: 18px; height: 18px; font-size: 10px; border-radius: 4px; }

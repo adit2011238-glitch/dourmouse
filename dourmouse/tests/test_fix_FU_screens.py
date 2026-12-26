@@ -181,13 +181,32 @@ window.MediaRecorder = class { constructor() { this.state = 'inactive'; this.mim
 def test_voice_second_listen_press_does_not_open_a_second_microphone(srv, page):
     page.add_init_script(MIC_STUB)
     open_screen(page, srv, "voice", [("/api/voice", lambda r, q: r.fulfill(**json_body({"stt": "whisper", "tts": "none", "whisper_model": "tiny"})))])
-    listen = page.get_by_role("button", name="LISTEN")
-    listen.click()
-    listen.click()  # the permission prompt is still open
+    hold = page.locator("#voiHold")
+    hold.dispatch_event("pointerdown")
+    hold.dispatch_event("pointerdown")  # the permission prompt is still open
     assert page.evaluate("window.__gumCalls") == 1
     page.evaluate("window.__resolvers.forEach((f) => f())")
-    page.wait_for_timeout(300)
-    page.get_by_role("button", name=re.compile("STOP")).click()
+    page.wait_for_timeout(600)
+    hold.dispatch_event("pointerup")
     page.wait_for_timeout(300)
     assert page.evaluate("window.__streams.length") == 1
     assert page.evaluate("window.__streams.every((s) => s.stopped >= 1)")
+
+
+def test_voice_spoken_open_command_opens_the_screen(srv, page):
+    page.add_init_script(MIC_STUB)
+    page.add_init_script("""window.MediaRecorder = class { constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+  start() { this.state = 'recording'; } stop() { this.state = 'inactive'; if (this.ondataavailable) this.ondataavailable({ data: new Blob(['abc']) }); if (this.onstop) this.onstop(); } };""")
+    mocks = [
+        ("/api/voice", lambda r, q: r.fulfill(**json_body({"stt": "whisper", "tts": "none", "whisper_model": "tiny"}))),
+        ("/api/os/voice/transcribe", lambda r, q: r.fulfill(**json_body({"ok": True, "text": "open goals"}))),
+        ("/api/voice/command", lambda r, q: r.fulfill(**json_body({"recognized": False}))),
+    ]
+    open_screen(page, srv, "voice", mocks)
+    hold = page.locator("#voiHold")
+    hold.dispatch_event("pointerdown")
+    page.evaluate("window.__resolvers.forEach((f) => f())")
+    page.wait_for_timeout(600)
+    hold.dispatch_event("pointerup")
+    page.wait_for_timeout(1500)
+    assert page.evaluate("location.hash") == "#/goals"

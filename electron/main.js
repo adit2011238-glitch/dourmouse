@@ -39,6 +39,7 @@ const appearanceLib = require("./appearance");
 const appMenuLib = require("./appmenu");
 const askLib = require("./ask");
 const webappsLib = require("./webapps");
+const appviewLib = require("./appview");
 
 // An isolated copy (a test run, a second profile) can keep every file the shell
 // writes (window state, the browser profile, history, bookmarks, downloads list)
@@ -2583,6 +2584,45 @@ ipcMain.handle("pane:tab-reopen", () => {
   const tab = reopenClosedTab();
   return tab ? { ok: true, id: tab.id } : { ok: false, error: "no closed tab to reopen" };
 });
+// ---- Apps screen: every installed Mac app, shown live inside Dourmouse; a tab can be sent to its own window on
+// the laptop screen or an external monitor. The window picture is captured by the page itself (getUserMedia on
+// the window's own source id); clicks and keys go to the app through the server (Accessibility).
+const appviewPopouts = new Map(); // key -> BrowserWindow
+function appviewDisplays() {
+  return screen.getAllDisplays().map((d) => ({ id: d.id, internal: Boolean(d.internal), workArea: d.workArea }));
+}
+ipcMain.handle("appview:info", (evt) => {
+  if (!consoleOnly(evt)) return null;
+  const canAsk = process.platform === "darwin" && systemPreferences && typeof systemPreferences.getMediaAccessStatus === "function";
+  return {
+    screenAccess: canAsk ? systemPreferences.getMediaAccessStatus("screen") : "granted",
+    displays: appviewDisplays().map((d) => ({ id: d.id, internal: d.internal })),
+  };
+});
+ipcMain.handle("appview:popout", (evt, req) => {
+  if (!consoleOnly(evt)) return { ok: false, error: "not allowed" };
+  const plan = appviewLib.planPopout(req || {}, appviewDisplays(), screen.getPrimaryDisplay().id);
+  if (!plan.ok) return plan;
+  const sender = evt.sender;
+  const old = appviewPopouts.get(plan.key);
+  if (old && !old.isDestroyed()) { old.setBounds(plan.bounds); old.show(); old.focus(); return { ok: true, display: plan.display }; }
+  const win = new BrowserWindow({ ...plan.bounds, title: plan.title, backgroundColor: "#1c1c1e", webPreferences: { contextIsolation: true, sandbox: true } });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.loadURL(`${BASE_URL}/assets/os/appview/popout.html?pid=${plan.pid}&title=${encodeURIComponent(plan.title)}`);
+  appviewPopouts.set(plan.key, win);
+  win.on("closed", () => {
+    appviewPopouts.delete(plan.key);
+    if (!sender.isDestroyed()) sender.send("appview:popout-closed", plan.key);
+  });
+  return { ok: true, display: plan.display, key: plan.key };
+});
+ipcMain.handle("appview:popout-close", (evt, key) => {
+  if (!consoleOnly(evt)) return false;
+  const w = appviewPopouts.get(String(key));
+  if (w && !w.isDestroyed()) w.close();
+  return true;
+});
+
 // ---- Apps pane: embedded web apps (Spotify) in the pane or in their own window on a chosen display ----
 const webappWindows = new Map(); // `${appId}:${displayId}` -> BrowserWindow
 function displayList() {
