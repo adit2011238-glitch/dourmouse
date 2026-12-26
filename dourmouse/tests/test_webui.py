@@ -4078,7 +4078,8 @@ class TestCodeClaudePassthrough:
         monkeypatch.setattr("dourmouse.code_backends.stream_claude", fake_stream_claude)
         self._stream(port, "what did I just ask about")
         assert "capital of France" in seen["task"]
-        assert "Paris" in seen["task"]
+        # the recap is masked on its way to the Claude backend: the city arrives as a placeholder
+        assert "Paris" in seen["task"] or "[PLACE_1]" in seen["task"]
         assert "[Current request]: what did I just ask about" in seen["task"]
 
     def test_recap_never_pollutes_what_gets_stored_or_audited(self, code_claude_server, monkeypatch):

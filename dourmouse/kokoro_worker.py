@@ -34,6 +34,7 @@ def _speak(pipe, np, text: str, voice: str) -> bytes:
 
 def main() -> int:
     out = sys.stdout
+    sys.stdout = sys.stderr  # libraries (spaCy's first-run model download) print; only protocol lines use `out`
     try:
         import numpy as np
         from kokoro import KPipeline

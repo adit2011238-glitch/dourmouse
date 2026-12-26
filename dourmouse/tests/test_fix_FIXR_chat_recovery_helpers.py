@@ -87,7 +87,10 @@ def test_recent_helper_ledgers_are_kept_up_to_a_cap(tmp_path, monkeypatch):
     helpers = chat_mod._helper_sessions_dir()
     _make_helper_files(helpers, 6, age_days=0)
     for i, f in enumerate(sorted(helpers.glob("session_*.jsonl"))):
-        os.utime(f, (time.time() - 100 + i, time.time() - 100 + i))  # a known newest-last order
+        stamp = time.time() - 100 + i  # a known newest-last order, for the ledger AND its snapshot (a group ranks by its newest file)
+        os.utime(f, (stamp, stamp))
+        snapshot = f.with_name(f.name[: -len(".jsonl")] + ".messages.json")
+        os.utime(snapshot, (stamp, stamp))
     ChatSession(DispatchRegistry())
     kept = sorted(p.name for p in helpers.glob("session_*.jsonl"))
     assert len(kept) == 3, kept

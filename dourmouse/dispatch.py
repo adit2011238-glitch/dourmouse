@@ -6668,8 +6668,8 @@ def _run_dispatch_loop(
                 owner = tool_owner.get(name) or "another"
                 handoff = " or ask_agent" if "ask_agent" in offered_tool_names else ""
                 result_text = (
-                    f"ERROR: '{name}' is not available in this conversation: it belongs to the {owner} agent, "
-                    f"which this request was not routed to. Use one of the tools you were given{handoff}."
+                    f"ERROR: '{name}' belongs to the {owner} agent, which this request was not routed to, so it is "
+                    f"not available in this conversation. Use one of the tools you were given{handoff}."
                 )
             elif rbac is not None and not rbac.allows(name):
                 # Deterministic RBAC refusal BEFORE anything executes (spec:
