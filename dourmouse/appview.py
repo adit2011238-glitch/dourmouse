@@ -208,7 +208,30 @@ def find_window(pid: int) -> dict[str, Any] | None:
     return pick_window(list_windows(), pid)
 
 
+def pid_by_path(path: str) -> int | None:
+    """Pid of the process running out of this .app bundle, from the process table.
+
+    NSWorkspace.runningApplications is cached per run loop and goes stale in a
+    long-lived server process that has none, so a freshly opened app is never seen.
+    """
+    if not path:
+        return None
+    root = path.rstrip("/") + "/Contents/MacOS/"
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        pid_s, _, cmd = line.strip().partition(" ")
+        if cmd.startswith(root) and pid_s.isdigit():
+            return int(pid_s)
+    return None
+
+
 def pid_for(bundle_id: str, path: str = "") -> int | None:
+    found = pid_by_path(path)
+    if found:
+        return found
     from AppKit import NSWorkspace
     for app in NSWorkspace.sharedWorkspace().runningApplications():
         if app.activationPolicy() != 0:
