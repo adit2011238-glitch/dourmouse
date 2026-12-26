@@ -49,7 +49,10 @@ class TestEveryTabIsBuiltTheSameSafeWay:
     def test_there_is_one_shared_profile_and_every_view_uses_it(self):
         assert MAIN_CODE.count('"persist:dourmouse-browser"') == 1
         assert MAIN_CODE.count("new BrowserView(") == 2  # the first tab and every later one
-        assert MAIN_CODE.count("new BrowserView({ webPreferences: TAB_WEB_PREFERENCES })") == 2
+        # the first tab uses the shared preferences; later tabs pick them (or the fixed Research partition) via `prefs`
+        assert MAIN_CODE.count("new BrowserView({ webPreferences: TAB_WEB_PREFERENCES })") == 1
+        assert MAIN_CODE.count("new BrowserView({ webPreferences: prefs })") == 1
+        assert "isolated ? { ...TAB_WEB_PREFERENCES, partition: RESEARCH_PARTITION } : TAB_WEB_PREFERENCES" in MAIN_CODE
 
     def test_the_web_preferences_have_no_preload_and_keep_isolation(self):
         prefs = re.search(r"const TAB_WEB_PREFERENCES = (\{[^}]*\});", MAIN_CODE).group(1)

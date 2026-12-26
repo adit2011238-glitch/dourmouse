@@ -38,16 +38,19 @@ export default {
     setHtml(root, html`
       <div class="set-note" id="setNote" role="status" hidden></div>
       <div id="setConfirm"></div>
-      <div class="grid2">
-        <div class="card"><div class="lbl">Shell</div><div id="setShell" data-region></div></div>
-        <div class="card"><div class="lbl">Models</div><div id="setModels" data-region></div></div>
-      </div>
       <div class="card set-gap"><div class="lbl">Privacy</div><div id="setPrivacy" data-region></div></div>
       <div class="card set-gap"><div class="lbl">Appearance</div><div id="setLook" data-region></div></div>
       <div class="card set-gap"><div class="lbl">Ask panel</div><div id="setAskPanel" data-region></div></div>
       <div class="card set-gap"><div class="lbl">Remote access</div><div id="setAccess" data-region></div></div>
       <div class="card set-gap"><div class="lbl">Background</div><div id="setFeatures" data-region></div></div>
-      <div class="card set-gap"><div class="lbl">Behaviour</div><div id="setBehaviour" data-region></div></div>`);
+      <div class="card set-gap"><div class="lbl">Behaviour</div><div id="setBehaviour" data-region></div></div>
+      <details class="set-gap set-adv">
+        <summary class="muted">Advanced: window engine and models</summary>
+        <div class="grid2 set-gap">
+          <div class="card"><div class="lbl">Shell</div><div id="setShell" data-region></div></div>
+          <div class="card"><div class="lbl">Models</div><div id="setModels" data-region></div></div>
+        </div>
+      </details>`);
     const $ = (id) => root.querySelector('#' + id);
     const noteEl = $('setNote');
     const confirmEl = $('setConfirm');

@@ -62,6 +62,7 @@ _BROWSER: Any = None  # the CDP connection to the Electron shell (pane mode only
 _PAGE_MODE: str | None = None  # "pane" (the owner's tab), "headless" (a separate Chrome) or "signed_in" (the Dourmouse Chrome)
 _SIGNED_IN = False  # browser_open chose the Dourmouse Chrome (T5 step 2); the tools after it act there
 _SIGNED_IN_BROWSER: Any = None  # the CDP connection to it
+_ENGINE_EXPLICIT = False  # browser_open said signed_in true/false itself; until then the signed-in Chrome is the default
 _PREPARED_CONTEXTS: set[int] = set()  # contexts that already carry the request filter and the page listener
 _TARGET_IDS: dict[Any, str] = {}  # Playwright Page -> CDP target id (matched against the pane bridge)
 _NEW_PAGES: list[Any] = []  # the newest pages that appeared in the context, newest last (headless popup following)
@@ -683,6 +684,13 @@ async def _ensure_browser_raw(quiet: bool = False) -> Any:
     otherwise a Chrome launched here (once per process). ``quiet`` skips the "following the
     owner" notice for a caller that tells the model something more specific itself."""
     global _CONTEXT, _PAGE, _LAUNCH_ERROR, _PAGE_MODE, _PW, _HEADLESS_BROWSER
+    if not _SIGNED_IN and not _ENGINE_EXPLICIT:
+        # The Browser screen shows the signed-in Chrome whenever it is connected, so a snapshot/click/read that
+        # comes before any browser_open must act on that same page, not on an empty pane tab ("no page open").
+        from dourmouse import chrome_profile
+
+        if chrome_profile.live_port() is not None:
+            _select_engine(True)
     if _SIGNED_IN:
         return await _ensure_signed_in_page()
     electron_pane = _electron_pane_configured()
@@ -2116,7 +2124,10 @@ def browser_open(arguments: dict[str, Any]) -> str:
     url = (arguments.get("url") or "").strip()
     if not url:
         return "ERROR: browser_open requires a url."
+    global _ENGINE_EXPLICIT
     signed_in = arguments.get("signed_in")
+    if signed_in is not None:
+        _ENGINE_EXPLICIT = True
     if signed_in is None:  # not said: the signed-in Chrome whenever the owner has it connected
         from dourmouse import chrome_profile
 

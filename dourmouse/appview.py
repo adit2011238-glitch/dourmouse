@@ -9,6 +9,7 @@ app driving uses.
 
 from __future__ import annotations
 
+import contextlib
 import plistlib
 import subprocess
 import time
@@ -63,10 +64,8 @@ def scan_apps(dirs: tuple[str, ...] | list[str] = APP_DIRS) -> list[dict[str, An
             if e.suffix == ".app":
                 candidates.append(e)
             elif e.is_dir() and not e.name.startswith("."):
-                try:
+                with contextlib.suppress(OSError):
                     candidates.extend(sorted(s for s in e.iterdir() if s.suffix == ".app"))
-                except OSError:
-                    pass
         for bundle in candidates:
             app = read_app(bundle)
             if not app:
@@ -179,8 +178,12 @@ def icon_data_url(path: str, size: int = 128) -> str:
     out = ""
     try:
         from AppKit import (
-            NSBitmapImageFileTypePNG, NSBitmapImageRep, NSCompositingOperationSourceOver, NSDeviceRGBColorSpace,
-            NSGraphicsContext, NSWorkspace,
+            NSBitmapImageFileTypePNG,
+            NSBitmapImageRep,
+            NSCompositingOperationSourceOver,
+            NSDeviceRGBColorSpace,
+            NSGraphicsContext,
+            NSWorkspace,
         )
 
         img = NSWorkspace.sharedWorkspace().iconForFile_(path)
@@ -218,7 +221,7 @@ def pid_by_path(path: str) -> int | None:
         return None
     root = path.rstrip("/") + "/Contents/MacOS/"
     try:
-        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     for line in out.splitlines():
@@ -336,7 +339,7 @@ def send_input(pid: int, req: dict[str, Any]) -> dict[str, Any]:
 
 
 # US layout virtual key codes for single characters (shortcuts like meta+c need a real code, not unicode text).
-_CHAR_CODES = {c: k for c, k in zip("asdfhgzxcvbqweryt", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17])}
+_CHAR_CODES = dict(zip("asdfhgzxcvbqweryt", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17], strict=True))
 _CHAR_CODES.update({"1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28, "0": 29,
                     "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42,
                     ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "`": 50})

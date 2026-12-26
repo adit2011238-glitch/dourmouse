@@ -6026,7 +6026,8 @@ class _Handler(BaseHTTPRequestHandler):
         # exactly the old single shared session; see
         # _session_gate_lock_for_tab's own docstring.
         tab_id = (body.get("tab_id") or "").strip()
-        from dourmouse.phone import access as phone_access, transcript as phone_transcript
+        from dourmouse.phone import access as phone_access
+        from dourmouse.phone import transcript as phone_transcript
 
         who = phone_access.user_label(self.headers, self.command, self.path.split("?")[0]) or ""
         if who.startswith("phone:") and phone_transcript.device_of_tab(tab_id) not in ("", who[len("phone:"):]):

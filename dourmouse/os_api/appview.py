@@ -23,7 +23,7 @@ def _call(fn, *args: Any):
 def _pid(req: Request) -> int:
     raw = req.body.get("pid") if req.body else req.arg("pid")
     try:
-        pid = int(raw)
+        pid = int(str(raw))
     except (TypeError, ValueError):
         raise ApiError(400, "pid is required") from None
     if pid <= 1:

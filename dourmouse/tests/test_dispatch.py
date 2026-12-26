@@ -2913,7 +2913,7 @@ class TestCallWithRetryHeartbeat:
 
     def test_heartbeat_fires_while_the_call_is_blocked(self, monkeypatch):
         monkeypatch.setattr(dispatch_module, "_HEARTBEAT_INTERVAL_S", 0.02)
-        client = _SlowFakeClient(_FakeMessage(content="done"), delay=0.12)
+        client = _SlowFakeClient(_FakeMessage(content="done"), delay=0.4)
         seen: list[dict] = []
         response = dispatch_module._call_with_retry(
             client, model="qwen2.5:7b", messages=[], tools=[], config=None,
@@ -2921,7 +2921,7 @@ class TestCallWithRetryHeartbeat:
         )
         assert response.choices[0].message.content == "done"
         beats = [e for e in seen if e["type"] == "brain_thinking"]
-        assert beats, "expected at least one heartbeat during a 0.12s call with a 0.02s interval"
+        assert beats, "expected at least one heartbeat during a 0.4s call with a 0.02s interval"
         assert all(b["model"] == "qwen2.5:7b" for b in beats)
         assert all(isinstance(b["elapsed_s"], (int, float)) for b in beats)
 

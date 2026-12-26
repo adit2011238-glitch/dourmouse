@@ -86,5 +86,5 @@ def test_the_ui_helper_and_wiring(tmp_path):
     out = json.loads(subprocess.run([shutil.which("node"), str(script)], capture_output=True, text=True, timeout=30, check=True).stdout)
     assert out[0]["label"] == "OnePlus: on" and out[1]["label"] == "OnePlus: stopped" and out[2]["on"] is True
     src = (_APPS / "index.js").read_text(encoding="utf-8")
-    assert "/api/os/phone_driver/switch" in src and "data-oneplus-switch" in src and "role=\"switch\"" in src
+    assert "/api/os/phone_driver/switch" in src and "dataset.oneplusSwitch" in src and "setAttribute('role', 'switch')" in src
     assert ".os-switch" in (_APPS / "apps.css").read_text(encoding="utf-8")

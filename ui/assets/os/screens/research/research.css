@@ -61,3 +61,5 @@
 [data-screen="RESEARCH"] .rs-baddr { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tk-size-small); }
 [data-screen="RESEARCH"] .rs-bstage { margin-top: 8px; height: 420px; border-radius: 8px; background: var(--tk-fill); border: 1px solid var(--tk-separator); display: flex; align-items: center; justify-content: center; }
 [data-screen="RESEARCH"] .rs-bstage[data-empty="0"] .rs-bempty { display: none; }
+/* nothing open: a slim strip, not a 420px empty box that pushes the questions off screen */
+[data-screen="RESEARCH"] .rs-bstage[data-empty="1"] { height: 64px; }

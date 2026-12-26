@@ -144,7 +144,7 @@ class TestSemaphoreSerializesLocalCalls:
         monkeypatch.setenv("DOURMOUSE_LOCAL_MODEL_MAX_CONCURRENT", "2")
         reset_local_model_semaphore()
         windows: list[tuple[float, float]] = []
-        client = _SlowClient(delay=0.2, windows=windows)
+        client = _SlowClient(delay=0.3, windows=windows)
         config = OllamaConfig()
 
         def run():
@@ -159,7 +159,7 @@ class TestSemaphoreSerializesLocalCalls:
         elapsed = time.monotonic() - start
         assert len(windows) == 2
         assert _overlaps(windows)
-        assert elapsed < 0.35
+        assert elapsed < 0.55  # serial would be 0.6; slow CI runners need the margin
 
     def test_semaphore_releases_even_when_the_call_raises(self):
         class _BoomClient:

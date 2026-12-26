@@ -2,7 +2,8 @@
 
 import pytest
 
-from dourmouse.os_api import ApiError, chrome_mirror as cm
+from dourmouse.os_api import ApiError
+from dourmouse.os_api import chrome_mirror as cm
 
 
 def test_mouse_click_becomes_press_with_button():
