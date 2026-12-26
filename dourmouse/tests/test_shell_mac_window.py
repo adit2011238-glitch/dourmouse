@@ -204,7 +204,7 @@ R.labels = R.screens.filter((id) => !VIEW_LABELS[id]);
 R.office = placeOf('COMMAND_CENTER').label; R.lib = placeBySlug('library').views[0];
 R.route = resolveRoute('#/library').id; R.routeOld = resolveRoute('#/comms').id;
 """, self.IMPORTS)
-        assert out["places"] == ["Home", "Projects", "Office", "Research", "Library", "Browser", "Security", "Settings"]
+        assert out["places"] == ["Home", "Projects", "Office", "Research", "Library", "Browser", "Embedded apps", "Security", "Settings"]
         assert sorted(out["views"]) == sorted(out["screens"]) and len(out["views"]) == len(set(out["views"]))
         assert out["labels"] == []
         assert out["office"] == "Office" and out["lib"] == "DELL"
