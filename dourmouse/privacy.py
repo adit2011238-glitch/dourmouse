@@ -88,7 +88,7 @@ _T2_TOOLS: dict[str, str] = {
     "daily_digest": "memory", "query_shared_memory": "memory",
     # Documents and Drive
     "drive_read": "documents", "drive_download": "documents", "sheets_read": "documents",
-    "device_wiki_get": "documents",
+    "device_wiki_get": "documents", "device_wiki_search": "documents",
     # Finance
     "t212_account": "finance", "t212_positions": "finance", "t212_portfolio": "finance",
     "forex_ibkr": "finance", "forex_paper": "finance", "forex_report": "finance", "forex_inventory": "finance",
