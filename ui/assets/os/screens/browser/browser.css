@@ -220,3 +220,8 @@
 @keyframes bw-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { [data-screen="BROWSER"] .cb-control[data-kind="model"] .ic { animation: none; } }
 
+
+/* One toolbar at a time: the signed-in Chrome panel has its own tabs and address bar. */
+[data-screen="BROWSER"] .cb-wrap[data-panel="chrome"] .cb-tabs,
+[data-screen="BROWSER"] .cb-wrap[data-panel="chrome"] .cb-bar,
+[data-screen="BROWSER"] .cb-wrap[data-panel="chrome"] .cb-bm { display: none; }

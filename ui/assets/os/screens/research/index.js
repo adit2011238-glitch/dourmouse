@@ -217,7 +217,7 @@ export default {
     function paintLoop() {
       const lp = st.loop;
       if (!lp) return;
-      ctx.chrome.setSub(stagesSub(lp));
+      ctx.chrome.setSub('');
       const back = lp.back && lp.back.built
         ? { label: 'backward edge: a contradiction reopens the question (research_follow_up, at most ' + lp.back.max_follow_ups + ' follow-ups per pass)' }
         : null;

@@ -1056,6 +1056,7 @@ export default {
         panelHandle = null;
       }
       panel = '';
+      wrap.dataset.panel = '';
       histBody = null;
       dlBody = null;
       histConfirm = null;
@@ -1086,6 +1087,8 @@ export default {
     }
 
     function buildPanel() {
+      /* The signed-in Chrome panel brings its own tabs and address bar, so the outer ones step aside. */
+      wrap.dataset.panel = panel;
       if (panel === 'history') buildHistoryPanel();
       else if (panel === 'downloads') buildDownloadsPanel();
       else if (privacyUi && (panel === 'sites' || panel === 'passwords')) {
