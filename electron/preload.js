@@ -69,6 +69,8 @@ contextBridge.exposeInMainWorld("dourmouseShell", {
   webapps: {
     list: () => ipcRenderer.invoke("webapp:list"),
     open: (req) => ipcRenderer.invoke("webapp:open", req),
+    mirrorList: () => ipcRenderer.invoke("mirror:list"),
+    mirrorOpen: (req) => ipcRenderer.invoke("mirror:open", req),
   },
   pane: {
     navigate: (url) => ipcRenderer.invoke("pane:navigate", url),
