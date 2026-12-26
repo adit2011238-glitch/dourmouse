@@ -138,12 +138,17 @@ def remove_button(xml: str) -> list[int] | None:
     return primary if good else None
 
 
+def menu_is_for(xml: str, name: str) -> bool:
+    """The long-press menu header (context_menu_item_sub_label) must be exactly this chat's name."""
+    return any(attr(n, "text") == name and "context_menu_item_sub_label" in n for n in nodes(xml))
+
+
 def remove_chat(phone: Phone, name: str, y1: int, dry: bool) -> str:
     py = y1 + 46
     phone.sh(f"input swipe 600 {py} 600 {py} 800")
     xml = phone.wait_for(lambda x: "context_menu_item_label" in x, 3)
     menu = delete_button(xml) if xml else None
-    if not xml or not menu or (name, y1) not in chat_rows(xml):
+    if not xml or not menu or not menu_is_for(xml, name):
         phone.back()
         return f"ABORT_NOMENU {name}"
     phone.tap(menu)
