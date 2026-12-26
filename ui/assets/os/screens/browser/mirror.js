@@ -91,7 +91,13 @@ export const panels = {
         b.type = 'button';
         b.setAttribute('aria-pressed', String(t.active));
         b.addEventListener('click', () => tabAct({ action: 'activate', id: t.id }));
-        return b;
+        const x = el('button', 'os-btn', '×');
+        x.type = 'button';
+        x.setAttribute('aria-label', 'Close tab');
+        x.addEventListener('click', () => tabAct({ action: 'close', id: t.id }));
+        const wrap = el('span', 'bw-mirror-tab');
+        wrap.append(b, x);
+        return wrap;
       }));
     }
 

@@ -70,6 +70,8 @@ const ICON = {
   find: SVG('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'),
   up: SVG('<path d="M6 15l6-6 6 6"/>'),
   down: SVG('<path d="M6 9l6 6 6-6"/>'),
+  window: SVG('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/>'),
+  full: SVG('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
   print: SVG('<path d="M7 9V4h10v5M7 17H5a1 1 0 01-1-1v-5a2 2 0 012-2h12a2 2 0 012 2v5a1 1 0 01-1 1h-2M7 14h10v6H7z"/>'),
   pdf: SVG('<path d="M7 3h7l5 5v13H7zM14 3v5h5M9.5 15h5M9.5 18h3"/>'),
   download: SVG('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
@@ -202,6 +204,8 @@ export default {
               <button type="button" class="cb-ico" id="bwZoomOut" aria-label="Zoom out" title="Zoom out (Cmd+-)" data-spec="Makes this site smaller. The level is remembered for this site only, the way Chrome does it.">${ICON.minus}</button>
               <button type="button" class="cb-zoom" id="bwZoom" aria-label="Reset zoom" title="Reset zoom (Cmd+0)" data-spec="The zoom level of this site. Press it to go back to 100 percent.">100%</button>
               <button type="button" class="cb-ico" id="bwZoomIn" aria-label="Zoom in" title="Zoom in (Cmd+=)" data-spec="Makes this site larger. The level is remembered for this site only.">${ICON.plus}</button>
+              <button type="button" class="cb-ico" id="bwWindow" aria-label="Open tab in its own window" title="Open tab in its own window" data-spec="Moves this tab into a window of its own, with the same logins. Close that window to drop it.">${ICON.window}</button>
+              <button type="button" class="cb-ico" id="bwFull" aria-label="Full screen" aria-pressed="false" title="Full screen" data-spec="Fills the whole screen with the app. Press it again, or Escape in macOS full screen, to leave.">${ICON.full}</button>
               <button type="button" class="cb-ico" id="bwPrint" aria-label="Print" title="Print (Cmd+P)" data-spec="Opens the system print dialog for this page. It has Save as PDF in its own menu. Nothing prints until you confirm there.">${ICON.print}</button>
               <button type="button" class="cb-ico" id="bwPdf" aria-label="Save page as PDF" title="Save page as PDF" data-spec="Saves this page as a PDF in your Downloads folder and lists it on the downloads shelf. Nothing is opened.">${ICON.pdf}</button>
               <button type="button" class="cb-ico cb-badged" id="bwDl" aria-label="Downloads" aria-pressed="false" title="Downloads" data-spec="Shows what this browser has downloaded and what is downloading now. Files go to your Downloads folder, where the downloads watcher checks them. Nothing is ever opened by itself.">${ICON.download}<span class="cb-count" id="bwDlCount" hidden></span></button>
@@ -246,6 +250,8 @@ export default {
     const zoomBtn = $('bwZoom');
     const zoomInBtn = $('bwZoomIn');
     const printBtn = $('bwPrint');
+    const windowBtn = $('bwWindow');
+    const fullBtn = $('bwFull');
     const pdfBtn = $('bwPdf');
     const dlBtn = $('bwDl');
     const dlCount = $('bwDlCount');
@@ -389,7 +395,7 @@ export default {
       if (electron && !pane) key = 'unavailable:nopane';
       else if (paneProblem) key = 'unavailable:' + paneProblem;
       else if (surface === 'pane' && !paneKnown) key = 'loading';
-      else if (panel && surface === 'pane') key = 'panel:' + panel;
+      else if (panel && (surface === 'pane' || panel === 'chrome')) key = 'panel:' + panel;
       else if (v.error) key = 'error:' + v.error.code + ':' + v.error.url;
       else if (!v.url) key = 'empty:' + surface;
       else key = 'populated:' + surface;
@@ -465,8 +471,8 @@ export default {
         actionKey = key;
         const g = GOOGLE_ACTIONS[googleStep];
         ctx.chrome.setActions([
-          ...(googleStep === 'ready' ? [{ id: 'chromeHere', label: 'Use signed-in Chrome here', spec: 'Shows the signed-in Dourmouse Chrome inside this page, so you can use Gmail and other Google pages without a second window.', onClick: () => openPanel('chrome') }] : []),
-          ...(g ? [{ id: 'google', label: g.label, spec: g.spec, disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
+          ...(googleStep === 'ready' || googleStep === 'signing_in' ? [{ id: 'chromeHere', label: 'Use signed-in Chrome here', spec: 'Shows the signed-in Dourmouse Chrome inside this page, so you can use Gmail and other Google pages without a second window. If it is not yet connected, this connects it first (Chrome restarts once and keeps your sign-in).', onClick: () => useChromeHere() }] : []),
+          ...(g && !(googleStep === 'signing_in') ? [{ id: 'google', label: g.label, spec: g.spec, disabled: Boolean(g.disabled), onClick: () => g.path && googleAct(g.path) }] : []),
           {
             id: 'ext', label: 'Open externally', disabled: !web,
             spec: 'Opens the address this pane is showing in the system browser. It changes nothing here.',
@@ -710,6 +716,14 @@ export default {
       }
     }
 
+    async function useChromeHere() {
+      if (googleStep === 'signing_in') {
+        await googleAct('connect');
+        if (googleStep !== 'ready') return;
+      }
+      if (panel !== 'chrome') openPanel('chrome');
+    }
+
     function openExternally() {
       const v = cur();
       if (!isWebUrl(v.url)) return;
@@ -850,6 +864,8 @@ export default {
       zoomInBtn.disabled = !page;
       zoomBtn.disabled = !page;
       printBtn.disabled = !page;
+      windowBtn.disabled = !page || typeof pane.tabWindow !== 'function';
+      fullBtn.disabled = !usable || typeof pane.fullscreen !== 'function';
       pdfBtn.disabled = !page;
       dlBtn.disabled = !usable;
       histBtn.disabled = !usable;
@@ -1013,7 +1029,7 @@ export default {
 
     /* ---------------- history and downloads panels (Phase B1) ---------------- */
     function openPanel(name) {
-      if (!hasB1 || paneProblem) return;
+      if ((!hasB1 || paneProblem) && name !== 'chrome') return; /* the signed-in Chrome needs no native pane */
       if (panel === name) {
         closePanel();
         return;
@@ -1388,6 +1404,29 @@ export default {
     zoomInBtn.addEventListener('click', () => zoom('in'));
     zoomBtn.addEventListener('click', () => zoom('reset'));
     printBtn.addEventListener('click', () => printPage(false));
+    windowBtn.addEventListener('click', async () => {
+      const t = (tm.tabs || []).find((x) => x.active);
+      if (!pane || !t) return;
+      try {
+        const r = await pane.tabWindow(t.id);
+        if (r && r.ok === false) note(r.error || 'That tab did not open in a window.', 'error');
+      } catch (err) {
+        paneFailed(err);
+      }
+    });
+    let fullOn = false;
+    fullBtn.addEventListener('click', async () => {
+      if (!pane) return;
+      try {
+        const r = await pane.fullscreen(!fullOn);
+        if (r && r.ok) {
+          fullOn = Boolean(r.fullscreen);
+          fullBtn.setAttribute('aria-pressed', String(fullOn));
+        }
+      } catch (err) {
+        paneFailed(err);
+      }
+    });
     pdfBtn.addEventListener('click', () => printPage(true));
     dlBtn.addEventListener('click', () => openPanel('downloads'));
     histBtn.addEventListener('click', () => openPanel('history'));
